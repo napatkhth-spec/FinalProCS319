@@ -18,7 +18,13 @@ import { useAuthStore } from '../stores/auth.store';
 import type { FarmerProfile, Product } from '../types';
 import { THAI_PROVINCES } from '../constants/thai-provinces';
 import { isValidThaiNationalId } from '../features/farmers/farmer-validation';
-import { getApiErrorMessage } from '../lib/api-error';
+import { ConfirmationModal } from '../components/ConfirmationModal';
+import { StatusBadge } from '../components/StatusBadge';
+import { useNotificationStore } from '../stores/notification.store';
+import { PageHeader } from '../components/PageHeader';
+import { FieldError } from '../components/FieldError';
+import { useInlineValidation } from '../hooks/useInlineValidation';
+import { Trash2 } from 'lucide-react';
 
 const blankProduct: ProductInput = {
   categoryId: '',
@@ -39,6 +45,7 @@ interface PendingProductImage {
 }
 
 export function FarmerDashboardPage() {
+  const validation = useInlineValidation();
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -49,7 +56,11 @@ export function FarmerDashboardPage() {
     queryFn: getMyFarmerProfile,
     enabled: isFarmer,
   });
-  const productsQuery = useQuery({ queryKey: ['my-products'], queryFn: listMyProducts, enabled: isFarmer });
+  const productsQuery = useQuery({
+    queryKey: ['my-products'],
+    queryFn: async () => (await listMyProducts()).filter((product) => product.status !== 'INACTIVE'),
+    enabled: isFarmer,
+  });
   const categoriesQuery = useQuery({ queryKey: ['categories'], queryFn: listCategories });
   const [shopName, setShopName] = useState('');
   const [shopPhone, setShopPhone] = useState('');
@@ -58,12 +69,21 @@ export function FarmerDashboardPage() {
   const [farmAddress, setFarmAddress] = useState('');
   const [shopProvince, setShopProvince] = useState('');
   const [productForm, setProductForm] = useState<ProductInput>(blankProduct);
+  const [productPriceValue, setProductPriceValue] = useState(String(blankProduct.price));
+  const [productStockValue, setProductStockValue] = useState(String(blankProduct.stock));
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [pendingImages, setPendingImages] = useState<PendingProductImage[]>([]);
   const [imageError, setImageError] = useState('');
-  const [imageMessage, setImageMessage] = useState('');
+  const [imageToDelete, setImageToDelete] = useState<{
+    productId: string;
+    imageId: string;
+    productName: string;
+  } | null>(null);
   const pendingImagesRef = useRef<PendingProductImage[]>([]);
+  const deleteProductSubmittingRef = useRef(false);
   const nationalIdInputRef = useRef<HTMLInputElement>(null);
+  const productFormRef = useRef<HTMLDetailsElement>(null);
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   useEffect(() => {
     pendingImagesRef.current = pendingImages;
   }, [pendingImages]);
@@ -77,9 +97,16 @@ export function FarmerDashboardPage() {
   const openMutation = useMutation({
     mutationFn: () => openShop(shopName, shopProvince, shopPhone, nationalId, shopDescription, farmAddress),
     onSuccess: async (result) => {
+      validation.clearValidation();
       if (user && accessToken)
         setSession({ ...user, roles: result.roles, farmerProfile: result.farmerProfile }, accessToken);
       await queryClient.invalidateQueries({ queryKey: ['farmer-profile'] });
+      useNotificationStore.getState().notify('success', 'ส่งคำขอเปิดร้านแล้ว', 'ระบบได้รับข้อมูลร้านของคุณแล้ว');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'เปิดร้านไม่สำเร็จ', 'ตรวจสอบข้อมูลแล้วลองส่งคำขออีกครั้ง');
     },
   });
   const profileMutation = useMutation({
@@ -91,7 +118,16 @@ export function FarmerDashboardPage() {
         province: profile.province ?? undefined,
         profileImage: profile.profileImage ?? undefined,
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['farmer-profile'] }),
+    onSuccess: async () => {
+      validation.clearValidation();
+      await queryClient.invalidateQueries({ queryKey: ['farmer-profile'] });
+      useNotificationStore.getState().notify('success', 'บันทึกข้อมูลร้านแล้ว', 'ข้อมูลร้านได้รับการอัปเดต');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'บันทึกข้อมูลร้านไม่สำเร็จ', 'ไม่สามารถบันทึกข้อมูลร้านได้ กรุณาลองอีกครั้ง');
+    },
   });
   const productMutation = useMutation({
     mutationFn: async () => {
@@ -112,37 +148,81 @@ export function FarmerDashboardPage() {
       return saved;
     },
     onSuccess: async () => {
+      validation.clearValidation();
       pendingImages.forEach(({ preview }) => URL.revokeObjectURL(preview));
       setPendingImages([]);
       setImageError('');
-      setImageMessage('บันทึกสินค้าและรูปภาพแล้ว');
       setEditingProductId(null);
       setProductForm(blankProduct);
+      setProductPriceValue(String(blankProduct.price));
+      setProductStockValue(String(blankProduct.stock));
+      if (productFormRef.current) productFormRef.current.open = false;
       await refresh();
+      useNotificationStore.getState().notify('success', 'บันทึกสินค้าแล้ว', 'ข้อมูลสินค้าและรูปภาพได้รับการบันทึก');
     },
-    onError: refresh,
+    onError: async () => {
+      await refresh();
+      useNotificationStore
+        .getState()
+        .notify('error', 'บันทึกสินค้าไม่สำเร็จ', 'ไม่สามารถบันทึกสินค้าและรูปภาพได้ กรุณาลองอีกครั้ง');
+    },
   });
-  const archiveMutation = useMutation({ mutationFn: archiveProduct, onSuccess: refresh });
+  const deleteProductMutation = useMutation({
+    mutationFn: archiveProduct,
+    onSuccess: async (_result, deletedProductId) => {
+      setProductToDelete(null);
+      queryClient.setQueryData<Product[]>(['my-products'], (current) =>
+        current?.filter((product) => product.id !== deletedProductId),
+      );
+      await refresh();
+      useNotificationStore
+        .getState()
+        .notify('success', 'นำสินค้าออกจากหน้าร้านแล้ว', 'สินค้าไม่แสดงให้ผู้ซื้อเห็น และประวัติคำสั่งซื้อยังคงอยู่');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'ลบสินค้าไม่สำเร็จ', 'ไม่สามารถนำสินค้าออกจากหน้าร้านได้ กรุณาลองอีกครั้ง');
+    },
+    onSettled: () => {
+      deleteProductSubmittingRef.current = false;
+    },
+  });
   const primaryImageMutation = useMutation({
     mutationFn: ({ productId, imageId }: { productId: string; imageId: string }) =>
       setPrimaryProductImage(productId, imageId),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      useNotificationStore.getState().notify('success', 'ตั้งรูปหลักแล้ว', 'อัปเดตรูปหลักของสินค้าเรียบร้อย');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'ตั้งรูปหลักไม่สำเร็จ', 'ไม่สามารถอัปเดตรูปหลักได้ กรุณาลองอีกครั้ง');
+    },
   });
   const deleteImageMutation = useMutation({
     mutationFn: ({ productId, imageId }: { productId: string; imageId: string }) =>
       deleteProductImage(productId, imageId),
     onSuccess: async () => {
-      setImageMessage('ลบรูปภาพแล้ว');
+      setImageToDelete(null);
       await refresh();
+      useNotificationStore.getState().notify('success', 'ลบรูปภาพแล้ว', 'ลบรูปสินค้าจากร้านเรียบร้อย');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'ลบรูปภาพไม่สำเร็จ', 'ไม่สามารถลบรูปสินค้านี้ได้ กรุณาลองอีกครั้ง');
     },
   });
   const editingProduct = productsQuery.data?.find((product) => product.id === editingProductId);
 
   function editProduct(product: Product) {
+    validation.clearValidation();
     setEditingProductId(product.id);
+    pendingImages.forEach(({ preview }) => URL.revokeObjectURL(preview));
     setPendingImages([]);
     setImageError('');
-    setImageMessage('');
     setProductForm({
       categoryId: product.categoryId,
       name: product.name,
@@ -152,19 +232,45 @@ export function FarmerDashboardPage() {
       unit: product.unit,
       sku: product.sku ?? '',
     });
+    setProductPriceValue(String(Number(product.price)));
+    setProductStockValue(String(product.stock));
+    if (productFormRef.current) {
+      productFormRef.current.open = true;
+      productFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+  function startNewProduct() {
+    validation.clearValidation();
+    setEditingProductId(null);
+    setProductForm(blankProduct);
+    setProductPriceValue(String(blankProduct.price));
+    setProductStockValue(String(blankProduct.stock));
+    setImageError('');
+    if (productFormRef.current) {
+      productFormRef.current.open = true;
+      productFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
   function submitProduct(event: FormEvent) {
     event.preventDefault();
+    if (productMutation.isPending) return;
+    if (!validation.validateForm(event.currentTarget as HTMLFormElement)) return;
     productMutation.mutate();
+  }
+  function confirmProductDelete() {
+    if (!productToDelete || deleteProductSubmittingRef.current || deleteProductMutation.isPending) return;
+    deleteProductSubmittingRef.current = true;
+    deleteProductMutation.mutate(productToDelete.id);
   }
   function submitShopApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (openMutation.isPending) return;
     const nationalIdInput = nationalIdInputRef.current;
     if (!nationalIdInput) return;
     nationalIdInput.setCustomValidity(
-      isValidThaiNationalId(nationalId) ? '' : 'กรุณากรอกเลขบัตรประชาชนให้ถูกต้อง',
+      nationalId && !isValidThaiNationalId(nationalId) ? 'กรุณากรอกเลขบัตรประชาชนให้ถูกต้อง' : '',
     );
-    if (!event.currentTarget.reportValidity()) return;
+    if (!validation.validateForm(event.currentTarget)) return;
     openMutation.mutate();
   }
   function selectProductImages(event: ChangeEvent<HTMLInputElement>) {
@@ -196,28 +302,31 @@ export function FarmerDashboardPage() {
   }
 
   return (
-    <section className="mx-auto max-w-6xl px-5 py-12">
-      <h1 className="text-3xl font-bold">แดชบอร์ดเกษตรกร</h1>
+    <section className="page-shell">
+      <PageHeader eyebrow="พื้นที่จัดการผู้ขาย" title="แดชบอร์ดร้านค้า" description="จัดการข้อมูลร้าน สินค้า และสถานะการเปิดขายจากจุดเดียว" />
       {!user ? (
         <p className="mt-4 text-amber-800">กรุณาเข้าสู่ระบบก่อนจัดการร้าน</p>
       ) : !isFarmer ? (
         <>
           <p className="mt-3 text-stone-600">เปิดร้านเพื่อเพิ่มบทบาทเกษตรกร โดยไม่ลบบทบาทผู้ซื้อ</p>
-          <form className="mt-6 max-w-2xl space-y-4 rounded-xl bg-white p-5" onSubmit={submitShopApplication}>
+          <form noValidate className="surface mt-6 grid max-w-3xl gap-4 p-5 sm:grid-cols-2 sm:p-7" onSubmit={submitShopApplication}>
             <label className="block text-sm">
               ชื่อร้าน
               <input
                 required
+                {...validation.fieldProps('shopName', 'ชื่อร้าน')}
                 maxLength={120}
                 value={shopName}
-                onChange={(event) => setShopName(event.target.value)}
-                className="mt-1 w-full rounded-lg border px-3 py-2"
+                onChange={(event) => { setShopName(event.target.value); validation.handleChange(event); }}
+                className="field-control mt-1"
               />
+              <FieldError id={validation.errorId('shopName')} message={validation.errors.shopName} />
             </label>
             <label className="block text-sm">
               เบอร์โทรศัพท์ร้าน
               <input
                 required
+                {...validation.fieldProps('shopPhone', 'เบอร์โทรศัพท์ร้าน')}
                 type="tel"
                 inputMode="numeric"
                 autoComplete="tel"
@@ -225,35 +334,41 @@ export function FarmerDashboardPage() {
                 pattern="0[0-9]{8,9}"
                 title="กรอกเบอร์โทรศัพท์ไทย 9–10 หลัก โดยขึ้นต้นด้วย 0"
                 value={shopPhone}
-                onChange={(event) => setShopPhone(event.target.value)}
-                className="mt-1 w-full rounded-lg border px-3 py-2"
+                onChange={(event) => { setShopPhone(event.target.value); validation.handleChange(event); }}
+                className="field-control mt-1"
               />
+              <FieldError id={validation.errorId('shopPhone')} message={validation.errors.shopPhone} />
             </label>
             <label className="block text-sm">
               เลขบัตรประชาชน (ใช้ยืนยันตัวตนและจะถูกจัดเก็บแบบเข้ารหัส)
               <input
                 required
+                {...validation.fieldProps('nationalId', 'เลขบัตรประชาชน')}
                 inputMode="numeric"
                 autoComplete="off"
                 minLength={13}
                 maxLength={13}
                 pattern="[0-9]{13}"
+                data-error-pattern="กรุณากรอกเลขบัตรประชาชนให้ถูกต้อง"
                 ref={nationalIdInputRef}
                 value={nationalId}
                 onChange={(event) => {
-                  event.target.setCustomValidity('');
+                  event.target.setCustomValidity(event.target.value && !isValidThaiNationalId(event.target.value) ? 'กรุณากรอกเลขบัตรประชาชนให้ถูกต้อง' : '');
                   setNationalId(event.target.value);
+                  validation.handleChange(event);
                 }}
-                className="mt-1 w-full rounded-lg border px-3 py-2"
+                className="field-control mt-1"
               />
+              <FieldError id={validation.errorId('nationalId')} message={validation.errors.nationalId} />
             </label>
             <label className="block text-sm">
               จังหวัดร้าน
               <select
                 required
+                {...validation.fieldProps('shopProvince', 'จังหวัดร้าน')}
                 value={shopProvince}
-                onChange={(event) => setShopProvince(event.target.value)}
-                className="mt-1 w-full rounded-lg border px-3 py-2"
+                onChange={(event) => { setShopProvince(event.target.value); validation.handleChange(event); }}
+                className="field-control mt-1"
               >
                 <option value="">เลือกจังหวัด</option>
                 {THAI_PROVINCES.map((province) => (
@@ -262,6 +377,7 @@ export function FarmerDashboardPage() {
                   </option>
                 ))}
               </select>
+              <FieldError id={validation.errorId('shopProvince')} message={validation.errors.shopProvince} />
             </label>
             <label className="block text-sm">
               รายละเอียดร้าน
@@ -269,7 +385,7 @@ export function FarmerDashboardPage() {
                 maxLength={2000}
                 value={shopDescription}
                 onChange={(event) => setShopDescription(event.target.value)}
-                className="mt-1 w-full rounded-lg border px-3 py-2"
+                className="field-control mt-1"
               />
             </label>
             <label className="block text-sm">
@@ -278,22 +394,12 @@ export function FarmerDashboardPage() {
                 maxLength={500}
                 value={farmAddress}
                 onChange={(event) => setFarmAddress(event.target.value)}
-                className="mt-1 w-full rounded-lg border px-3 py-2"
+                className="field-control mt-1"
               />
             </label>
-            {openMutation.isSuccess && (
-              <p role="status" className="text-green-800">
-                เปิดร้านแล้ว สถานะ: {openMutation.data.farmerProfile.verificationStatus}
-              </p>
-            )}
-            {openMutation.isError && (
-              <p role="alert" className="text-red-700">
-                {getApiErrorMessage(openMutation.error, 'เปิดร้านไม่สำเร็จ')}
-              </p>
-            )}
             <button
               disabled={openMutation.isPending}
-              className="rounded-lg bg-green-700 px-4 py-2 text-white disabled:opacity-50"
+              className="button-primary sm:col-span-2 disabled:opacity-50"
             >
               {openMutation.isPending ? 'กำลังเปิดร้าน…' : 'เปิดร้าน'}
             </button>
@@ -306,23 +412,41 @@ export function FarmerDashboardPage() {
               กำลังโหลดข้อมูลร้าน…
             </p>
           ) : profileQuery.isError ? (
-            <p role="alert" className="mt-4 text-red-700">
-              โหลดข้อมูลร้านไม่สำเร็จ
-            </p>
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
+              <p role="alert" className="text-red-800">โหลดข้อมูลร้านไม่สำเร็จ</p>
+              <button type="button" disabled={profileQuery.isFetching} onClick={() => void profileQuery.refetch()} className="mt-2 min-h-10 rounded-md px-2 text-sm font-medium text-green-900 underline disabled:opacity-50">
+                {profileQuery.isFetching ? 'กำลังโหลด…' : 'ลองอีกครั้ง'}
+              </button>
+            </div>
           ) : (
-            <ProfileEditor
-              profile={profileQuery.data}
-              onSave={(profile) => profileMutation.mutate(profile)}
-              isSaving={profileMutation.isPending}
-              error={profileMutation.isError ? profileMutation.error.message : ''}
-            />
+            <>
+              <div className="surface flex flex-wrap items-center justify-between gap-4 border-forest-100 bg-gradient-to-br from-white to-forest-50/60 p-5 sm:p-6">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.12em] text-forest-700">หน้าร้านของคุณ</p>
+                  <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-forest-950">{profileQuery.data.shopName}</h2>
+                  <p className="mt-1 text-sm text-muted">{profileQuery.data.province || 'ยังไม่ได้ระบุจังหวัด'} · {productsQuery.data?.length ?? '—'} สินค้า</p>
+                </div>
+                <StatusBadge kind="farmer" status={profileQuery.data.verificationStatus} />
+              </div>
+              <details className="mt-4 rounded-2xl border border-line bg-white px-4 shadow-card">
+                <summary className="min-h-10 cursor-pointer py-2 font-semibold text-green-900">แก้ไขข้อมูลร้าน</summary>
+                <ProfileEditor
+                  profile={profileQuery.data}
+                  onSave={(profile) => profileMutation.mutate(profile)}
+                  isSaving={profileMutation.isPending}
+                />
+              </details>
+            </>
           )}
-          {profileQuery.data?.verificationStatus !== 'APPROVED' && (
+          {profileQuery.data && profileQuery.data.verificationStatus !== 'APPROVED' && (
             <div className="mt-5 rounded-lg bg-amber-50 p-4 text-amber-900">
-              <p>
-                สถานะร้าน {profileQuery.data?.verificationStatus ?? 'กำลังตรวจสอบ'} —
-                เพิ่มหรือแก้ไขสินค้าได้เมื่อร้านได้รับอนุมัติ
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <span>สถานะร้าน</span>
+                {profileQuery.data && (
+                  <StatusBadge kind="farmer" status={profileQuery.data.verificationStatus} />
+                )}
+                <span>เพิ่มหรือแก้ไขสินค้าได้เมื่อร้านได้รับอนุมัติ</span>
+              </div>
               <button
                 type="button"
                 disabled={profileQuery.isFetching}
@@ -335,29 +459,43 @@ export function FarmerDashboardPage() {
           )}
           {profileQuery.data?.verificationStatus === 'APPROVED' && (
             <section className="mt-10">
-              <h2 className="text-2xl font-bold">จัดการสินค้า</h2>
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-2xl font-extrabold tracking-tight text-forest-950">สินค้าในร้าน</h2>
+                  <p className="mt-1 text-sm text-muted">รายการสินค้าและสต็อกในร้าน</p>
+                </div>
+                <button type="button" onClick={startNewProduct} className="button-primary">
+                  เพิ่มสินค้า
+                </button>
+              </div>
+              <details ref={productFormRef} className="rounded-2xl border border-line bg-white px-4 shadow-card">
+                <summary className="min-h-10 cursor-pointer py-2 font-semibold text-green-900">{editingProductId ? 'แก้ไขสินค้า' : 'เพิ่มสินค้าใหม่'}</summary>
               <form
+                noValidate
                 onSubmit={submitProduct}
-                className="mt-4 grid gap-3 rounded-xl bg-stone-50 p-5 sm:grid-cols-2"
+                className="grid gap-4 border-t border-line py-5 sm:grid-cols-2"
               >
                 <h3 className="sm:col-span-2 font-semibold">{editingProductId ? 'แก้ไขสินค้า' : 'เพิ่มสินค้า'}</h3>
                 <label className="text-sm">
                   ชื่อสินค้า
                   <input
                     required
+                    {...validation.fieldProps('productName', 'ชื่อสินค้า')}
                     maxLength={160}
                     value={productForm.name}
-                    onChange={(e) => setProductForm((v) => ({ ...v, name: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border px-3 py-2"
+                    onChange={(e) => { setProductForm((v) => ({ ...v, name: e.target.value })); validation.handleChange(e); }}
+                    className="field-control mt-1"
                   />
+                  <FieldError id={validation.errorId('productName')} message={validation.errors.productName} />
                 </label>
                 <label className="text-sm">
                   หมวดหมู่
                   <select
                     required
+                    {...validation.fieldProps('productCategory', 'หมวดหมู่สินค้า')}
                     value={productForm.categoryId}
-                    onChange={(e) => setProductForm((v) => ({ ...v, categoryId: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border px-3 py-2"
+                    onChange={(e) => { setProductForm((v) => ({ ...v, categoryId: e.target.value })); validation.handleChange(e); }}
+                    className="field-control mt-1"
                   >
                     <option value="">เลือกหมวดหมู่</option>
                     {categoriesQuery.data?.map((category) => (
@@ -366,40 +504,54 @@ export function FarmerDashboardPage() {
                       </option>
                     ))}
                   </select>
+                  <FieldError id={validation.errorId('productCategory')} message={validation.errors.productCategory} />
+                  {categoriesQuery.isPending && <span role="status" className="mt-1 block text-xs text-stone-500">กำลังโหลดหมวดหมู่…</span>}
+                  {categoriesQuery.isError && (
+                    <span className="mt-1 block text-xs text-red-700">
+                      โหลดหมวดหมู่ไม่สำเร็จ{' '}
+                      <button type="button" disabled={categoriesQuery.isFetching} onClick={() => void categoriesQuery.refetch()} className="font-medium underline disabled:opacity-50">ลองอีกครั้ง</button>
+                    </span>
+                  )}
                 </label>
                 <label className="text-sm">
                   ราคา
                   <input
                     required
+                    {...validation.fieldProps('productPrice', 'ราคา')}
                     type="number"
                     min="0.01"
                     step="0.01"
-                    value={productForm.price}
-                    onChange={(e) => setProductForm((v) => ({ ...v, price: Number(e.target.value) }))}
-                    className="mt-1 w-full rounded-lg border px-3 py-2"
+                    value={productPriceValue}
+                    onChange={(e) => { const value = e.target.value; setProductPriceValue(value); if (value !== '') setProductForm((v) => ({ ...v, price: Number(value) })); validation.handleChange(e); }}
+                    className="field-control mt-1"
                   />
+                  <FieldError id={validation.errorId('productPrice')} message={validation.errors.productPrice} />
                 </label>
                 <label className="text-sm">
                   จำนวนคงเหลือ
                   <input
                     required
+                    {...validation.fieldProps('productStock', 'จำนวนสินค้า')}
                     type="number"
                     min="0"
                     step="1"
-                    value={productForm.stock}
-                    onChange={(e) => setProductForm((v) => ({ ...v, stock: Number(e.target.value) }))}
-                    className="mt-1 w-full rounded-lg border px-3 py-2"
+                    value={productStockValue}
+                    onChange={(e) => { const value = e.target.value; setProductStockValue(value); if (value !== '') setProductForm((v) => ({ ...v, stock: Number(value) })); validation.handleChange(e); }}
+                    className="field-control mt-1"
                   />
+                  <FieldError id={validation.errorId('productStock')} message={validation.errors.productStock} />
                 </label>
                 <label className="text-sm">
                   หน่วย
                   <input
                     required
+                    {...validation.fieldProps('productUnit', 'หน่วยจำหน่าย')}
                     maxLength={32}
                     value={productForm.unit}
-                    onChange={(e) => setProductForm((v) => ({ ...v, unit: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border px-3 py-2"
+                    onChange={(e) => { setProductForm((v) => ({ ...v, unit: e.target.value })); validation.handleChange(e); }}
+                    className="field-control mt-1"
                   />
+                  <FieldError id={validation.errorId('productUnit')} message={validation.errors.productUnit} />
                 </label>
                 <label className="text-sm">
                   SKU (ไม่บังคับ)
@@ -407,7 +559,7 @@ export function FarmerDashboardPage() {
                     maxLength={64}
                     value={productForm.sku ?? ''}
                     onChange={(e) => setProductForm((v) => ({ ...v, sku: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border px-3 py-2"
+                    className="field-control mt-1"
                   />
                 </label>
                 <label className="text-sm sm:col-span-2">
@@ -416,7 +568,7 @@ export function FarmerDashboardPage() {
                     maxLength={5000}
                     value={productForm.description ?? ''}
                     onChange={(e) => setProductForm((v) => ({ ...v, description: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border px-3 py-2"
+                    className="field-control mt-1"
                   />
                 </label>
                 <label className="text-sm sm:col-span-2">
@@ -434,13 +586,8 @@ export function FarmerDashboardPage() {
                     {imageError}
                   </p>
                 )}
-                {imageMessage && (
-                  <p role="status" className="sm:col-span-2 text-green-800">
-                    {imageMessage}
-                  </p>
-                )}
                 {pendingImages.map((image) => (
-                  <div key={image.preview} className="flex items-center gap-3 rounded-lg border bg-white p-2">
+                  <div key={image.preview} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white p-2">
                     <img
                       src={image.preview}
                       alt={image.file.name}
@@ -481,7 +628,7 @@ export function FarmerDashboardPage() {
                     ) : (
                       <div className="flex flex-wrap gap-3">
                         {editingProduct?.images?.map((image) => (
-                          <div key={image.id} className="w-36 rounded-lg border bg-white p-2">
+                          <div key={image.id} className="w-36 rounded-xl border border-line bg-white p-2 shadow-card">
                             <img
                               src={productImageUrl(image)}
                               alt="รูปสินค้าที่บันทึกแล้ว"
@@ -503,13 +650,13 @@ export function FarmerDashboardPage() {
                             <button
                               type="button"
                               disabled={deleteImageMutation.isPending}
-                              onClick={() => {
-                                if (window.confirm('ยืนยันลบรูปสินค้านี้หรือไม่?'))
-                                  deleteImageMutation.mutate({
-                                    productId: editingProduct.id,
-                                    imageId: image.id,
-                                  });
-                              }}
+                              onClick={() =>
+                                setImageToDelete({
+                                  productId: editingProduct.id,
+                                  imageId: image.id,
+                                  productName: editingProduct.name,
+                                })
+                              }
                               className="ml-2 text-xs text-red-700 underline"
                             >
                               ลบรูป
@@ -520,18 +667,6 @@ export function FarmerDashboardPage() {
                     )}
                   </div>
                 )}
-                {(primaryImageMutation.isError || deleteImageMutation.isError) && (
-                  <p role="alert" className="sm:col-span-2 text-red-700">
-                    {primaryImageMutation.error?.message ||
-                      deleteImageMutation.error?.message ||
-                      'จัดการรูปสินค้าไม่สำเร็จ'}
-                  </p>
-                )}
-                {(productMutation.isError || archiveMutation.isError) && (
-                  <p role="alert" className="sm:col-span-2 text-red-700">
-                    {productMutation.error?.message || archiveMutation.error?.message || 'ดำเนินการไม่สำเร็จ'}
-                  </p>
-                )}
                 {productMutation.isPending && pendingImages.length > 0 && (
                   <p role="status" className="sm:col-span-2 text-green-800">
                     กำลังบันทึกสินค้าและอัปโหลดรูปภาพ…
@@ -540,7 +675,7 @@ export function FarmerDashboardPage() {
                 <div className="flex gap-3 sm:col-span-2">
                   <button
                     disabled={productMutation.isPending}
-                    className="rounded-lg bg-green-700 px-4 py-2 text-white disabled:opacity-50"
+                    className="button-primary disabled:opacity-50"
                   >
                     {productMutation.isPending
                       ? 'กำลังบันทึกและอัปโหลด…'
@@ -556,61 +691,156 @@ export function FarmerDashboardPage() {
                         setPendingImages([]);
                         setEditingProductId(null);
                         setProductForm(blankProduct);
-                        setImageMessage('');
+                        setProductPriceValue(String(blankProduct.price));
+                        setProductStockValue(String(blankProduct.stock));
                         setImageError('');
+                        if (productFormRef.current) productFormRef.current.open = false;
                       }}
-                      className="rounded-lg border px-4 py-2"
+                      className="button-secondary"
                     >
                       ยกเลิก
                     </button>
                   )}
                 </div>
               </form>
+              </details>
               {productsQuery.isPending ? (
                 <p role="status" className="mt-5">
                   กำลังโหลดสินค้า…
                 </p>
               ) : productsQuery.isError ? (
-                <p role="alert" className="mt-5 text-red-700">
-                  โหลดสินค้าไม่สำเร็จ
-                </p>
+                <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4">
+                  <p role="alert" className="text-red-800">โหลดสินค้าไม่สำเร็จ</p>
+                  <button type="button" disabled={productsQuery.isFetching} onClick={() => void productsQuery.refetch()} className="mt-2 min-h-10 rounded-md px-2 text-sm font-medium text-green-900 underline disabled:opacity-50">
+                    {productsQuery.isFetching ? 'กำลังโหลด…' : 'ลองอีกครั้ง'}
+                  </button>
+                </div>
               ) : productsQuery.data.length === 0 ? (
                 <p className="mt-5 text-stone-600">ยังไม่มีสินค้า</p>
               ) : (
-                <div className="mt-5 divide-y rounded-xl border bg-white">
+                <div className="mt-5 space-y-3">
                   {productsQuery.data.map((product) => (
-                    <div key={product.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                      <div>
-                        <strong>{product.name}</strong>
-                        <p className="text-sm text-stone-600">
-                          ฿{Number(product.price).toFixed(2)} / {product.unit} · คงเหลือ {product.stock} ·{' '}
-                          {product.status}
+                    <article key={product.id} className="surface flex flex-wrap items-center gap-4 p-3 sm:p-4">
+                      {(() => {
+                        const image = product.images?.find((item) => item.isPrimary) ?? product.images?.[0];
+                        return image ? <img src={productImageUrl(image)} alt={product.name} className="h-20 w-20 rounded-xl bg-canvas object-cover" /> : <div className="flex h-20 w-20 items-center justify-center rounded-xl bg-forest-50 text-center text-xs font-medium text-forest-800">ไม่มีรูป</div>;
+                      })()}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2"><strong className="text-base text-forest-950">{product.name}</strong><StatusBadge kind="product" status={product.status} /></div>
+                        <p className="mt-1 text-sm font-bold tabular-nums text-forest-900">
+                          ฿{Number(product.price).toLocaleString('th-TH', { minimumFractionDigits: 2 })} <span className="font-normal text-muted">/ {product.unit}</span>
                         </p>
+                        <p className="mt-1 text-xs text-muted">คงเหลือ {product.stock} {product.unit}{product.sku ? ` · SKU ${product.sku}` : ''}</p>
                       </div>
-                      <div className="flex gap-3">
+                      <div className="flex flex-wrap gap-2">
                         <button
                           onClick={() => editProduct(product)}
-                          className="text-sm text-green-800 underline"
+                          className="button-secondary min-h-10 px-3 text-sm"
                         >
                           แก้ไข
                         </button>
                         {product.status !== 'INACTIVE' && (
                           <button
-                            disabled={archiveMutation.isPending}
-                            onClick={() => archiveMutation.mutate(product.id)}
-                            className="text-sm text-red-700 underline"
+                            disabled={deleteProductMutation.isPending}
+                            onClick={() => setProductToDelete(product)}
+                            className="button-danger min-h-10 gap-2 px-3 text-sm"
                           >
-                            เก็บเข้าคลัง
+                            <Trash2 size={16} aria-hidden="true" />
+                            ลบสินค้า
                           </button>
                         )}
                       </div>
-                    </div>
+                    </article>
                   ))}
                 </div>
               )}
             </section>
           )}
         </>
+      )}
+      {imageToDelete && (
+        <ConfirmationModal
+          title="ยืนยันลบรูปสินค้า"
+          description={`ต้องการลบรูปภาพที่บันทึกไว้ของสินค้า “${imageToDelete.productName}” ใช่หรือไม่?`}
+          confirmLabel="ยืนยันลบรูป"
+          pendingLabel="กำลังลบ…"
+          isPending={deleteImageMutation.isPending}
+          onCancel={() => setImageToDelete(null)}
+          onConfirm={() =>
+            deleteImageMutation.mutate({
+              productId: imageToDelete.productId,
+              imageId: imageToDelete.imageId,
+            })
+          }
+        />
+      )}
+      {productToDelete && (
+        <ConfirmationModal
+          title="ยืนยันลบสินค้า"
+          description="คุณแน่ใจหรือไม่ว่าต้องการลบสินค้านี้?"
+          confirmLabel="ยืนยันลบสินค้า"
+          pendingLabel="กำลังลบสินค้า…"
+          isPending={deleteProductMutation.isPending}
+          onCancel={() => setProductToDelete(null)}
+          onConfirm={confirmProductDelete}
+        >
+          <div className="mt-5 rounded-2xl border border-line bg-stone-50 p-4">
+            <p className="mb-3 text-sm font-semibold text-stone-700">
+              โปรดตรวจสอบรายละเอียดสินค้าให้ถูกต้องก่อนยืนยันการลบ
+            </p>
+            <div className="flex items-start gap-4">
+              {(() => {
+                const image =
+                  productToDelete.images?.find((item) => item.isPrimary) ?? productToDelete.images?.[0];
+                return image ? (
+                  <img
+                    src={productImageUrl(image)}
+                    alt={productToDelete.name}
+                    className="h-20 w-20 shrink-0 rounded-xl object-cover sm:h-24 sm:w-24"
+                  />
+                ) : (
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-forest-50 p-2 text-center text-xs text-forest-800 sm:h-24 sm:w-24">
+                    ไม่มีรูปสินค้า
+                  </div>
+                );
+              })()}
+              <div className="min-w-0 flex-1">
+                <h3 className="break-words font-bold text-forest-950">{productToDelete.name}</h3>
+                <dl className="mt-2 grid gap-x-3 gap-y-1 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="inline text-muted">SKU: </dt>
+                    <dd className="inline break-all text-stone-800">{productToDelete.sku || 'ไม่มีข้อมูล'}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline text-muted">หมวดหมู่: </dt>
+                    <dd className="inline text-stone-800">{productToDelete.category?.name || 'ไม่มีข้อมูล'}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline text-muted">ราคา: </dt>
+                    <dd className="inline text-stone-800">
+                      ฿{Number(productToDelete.price).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline text-muted">คงเหลือ: </dt>
+                    <dd className="inline text-stone-800">
+                      {productToDelete.stock} {productToDelete.unit}
+                    </dd>
+                  </div>
+                  {productToDelete.farmer?.shopName && (
+                    <div className="sm:col-span-2">
+                      <dt className="inline text-muted">ร้านค้า: </dt>
+                      <dd className="inline text-stone-800">{productToDelete.farmer.shopName}</dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+            </div>
+            <p className="mt-4 border-t border-line pt-3 text-xs leading-5 text-stone-600">
+              การยืนยันจะนำสินค้าออกจากหน้าร้านและเก็บสถานะเป็นไม่ใช้งาน โดยไม่ลบประวัติคำสั่งซื้อ
+            </p>
+          </div>
+        </ConfirmationModal>
       )}
     </section>
   );
@@ -620,40 +850,52 @@ function ProfileEditor({
   profile,
   onSave,
   isSaving,
-  error,
 }: {
   profile: FarmerProfile;
   onSave: (profile: FarmerProfile) => void;
   isSaving: boolean;
-  error: string;
 }) {
   const [value, setValue] = useState(profile);
+  const validation = useInlineValidation();
+  useEffect(() => {
+    setValue(profile);
+    validation.clearValidation();
+  }, [profile, validation.clearValidation]);
   return (
     <form
-      className="mt-5 grid gap-4 rounded-xl border border-stone-200 bg-white p-5 sm:grid-cols-2"
+      noValidate
+      className="mt-5 grid gap-4 rounded-2xl border border-line bg-white p-5 sm:grid-cols-2 sm:p-6"
       onSubmit={(event) => {
         event.preventDefault();
+        if (isSaving) return;
+        if (!validation.validateForm(event.currentTarget)) return;
         onSave(value);
       }}
     >
-      <h2 className="sm:col-span-2 text-xl font-semibold">ข้อมูลร้าน · {profile.verificationStatus}</h2>
+      <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+        <h2 className="text-xl font-semibold">ข้อมูลร้าน</h2>
+        <StatusBadge kind="farmer" status={profile.verificationStatus} />
+      </div>
       <label className="text-sm">
         ชื่อร้าน
         <input
           required
+          {...validation.fieldProps('profileShopName', 'ชื่อร้าน')}
           maxLength={120}
           value={value.shopName}
-          onChange={(e) => setValue((v) => ({ ...v, shopName: e.target.value }))}
-          className="mt-1 w-full rounded-lg border px-3 py-2"
+          onChange={(e) => { setValue((v) => ({ ...v, shopName: e.target.value })); validation.handleChange(e); }}
+          className="field-control mt-1"
         />
+        <FieldError id={validation.errorId('profileShopName')} message={validation.errors.profileShopName} />
       </label>
       <label className="text-sm">
         จังหวัดร้าน
         <select
           required
+          {...validation.fieldProps('profileProvince', 'จังหวัดร้าน')}
           value={value.province ?? ''}
-          onChange={(e) => setValue((v) => ({ ...v, province: e.target.value || null }))}
-          className="mt-1 w-full rounded-lg border px-3 py-2"
+          onChange={(e) => { setValue((v) => ({ ...v, province: e.target.value || null })); validation.handleChange(e); }}
+          className="field-control mt-1"
         >
           <option value="">เลือกจังหวัด</option>
           {THAI_PROVINCES.map((province) => (
@@ -662,6 +904,7 @@ function ProfileEditor({
             </option>
           ))}
         </select>
+        <FieldError id={validation.errorId('profileProvince')} message={validation.errors.profileProvince} />
       </label>
       <label className="text-sm">
         ที่อยู่ฟาร์ม
@@ -669,7 +912,7 @@ function ProfileEditor({
           maxLength={500}
           value={value.farmAddress ?? ''}
           onChange={(e) => setValue((v) => ({ ...v, farmAddress: e.target.value }))}
-          className="mt-1 w-full rounded-lg border px-3 py-2"
+          className="field-control mt-1"
         />
       </label>
       <label className="text-sm sm:col-span-2">
@@ -678,17 +921,12 @@ function ProfileEditor({
           maxLength={2000}
           value={value.description ?? ''}
           onChange={(e) => setValue((v) => ({ ...v, description: e.target.value }))}
-          className="mt-1 w-full rounded-lg border px-3 py-2"
+          className="field-control mt-1"
         />
       </label>
-      {error && (
-        <p role="alert" className="sm:col-span-2 text-red-700">
-          {error}
-        </p>
-      )}
       <button
         disabled={isSaving}
-        className="w-fit rounded-lg border border-green-700 px-4 py-2 text-green-800 disabled:opacity-50"
+        className="button-primary w-fit disabled:opacity-50"
       >
         {isSaving ? 'กำลังบันทึก…' : 'บันทึกข้อมูลร้าน'}
       </button>

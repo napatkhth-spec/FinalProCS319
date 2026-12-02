@@ -9,21 +9,21 @@ import {
 } from '../features/reviews/review.service';
 import { getProduct, productImageUrl } from '../features/products/product.service';
 import { useAuthStore } from '../stores/auth.store';
-import { useCartStore } from '../stores/cart.store';
+import { AddToCartButton } from '../features/cart/AddToCartButton';
+import { ConfirmationModal } from '../components/ConfirmationModal';
+import { useNotificationStore } from '../stores/notification.store';
+import type { Review } from '../types';
+import { PageHeader } from '../components/PageHeader';
 
 export function ProductDetailPage() {
   const { productId = '' } = useParams();
   const user = useAuthStore((state) => state.user);
-  const addItem = useCartStore((state) => state.addItem);
   const queryClient = useQueryClient();
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
-  const [cartMessage, setCartMessage] = useState('');
+  const [reviewToDelete, setReviewToDelete] = useState<Review | null>(null);
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
-  const cartQuantity = useCartStore(
-    (state) => state.items.find((cartItem) => cartItem.product.id === productId)?.quantity ?? 0,
-  );
   const product = useQuery({
     queryKey: ['product', productId],
     queryFn: () => getProduct(productId),
@@ -39,6 +39,12 @@ export function ProductDetailPage() {
     onSuccess: async () => {
       setComment('');
       await queryClient.invalidateQueries({ queryKey: ['reviews', productId] });
+      useNotificationStore.getState().notify('success', 'ส่งรีวิวแล้ว', 'ขอบคุณที่แบ่งปันความคิดเห็น');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'ส่งรีวิวไม่สำเร็จ', 'ไม่สามารถส่งรีวิวได้ กรุณาตรวจสอบแล้วลองอีกครั้ง');
     },
   });
   const updateMutation = useMutation({
@@ -47,24 +53,39 @@ export function ProductDetailPage() {
       setEditingReviewId(null);
       setComment('');
       await queryClient.invalidateQueries({ queryKey: ['reviews', productId] });
+      useNotificationStore.getState().notify('success', 'แก้ไขรีวิวแล้ว', 'บันทึกการเปลี่ยนแปลงเรียบร้อย');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'แก้ไขรีวิวไม่สำเร็จ', 'ไม่สามารถบันทึกรีวิวได้ กรุณาลองอีกครั้ง');
     },
   });
   const deleteMutation = useMutation({
     mutationFn: deleteReview,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reviews', productId] }),
+    onSuccess: async () => {
+      setReviewToDelete(null);
+      await queryClient.invalidateQueries({ queryKey: ['reviews', productId] });
+      useNotificationStore.getState().notify('success', 'ลบรีวิวแล้ว', 'ลบรีวิวของคุณเรียบร้อย');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'ลบรีวิวไม่สำเร็จ', 'ไม่สามารถลบรีวิวนี้ได้ กรุณาลองอีกครั้ง');
+    },
   });
 
   if (product.isPending)
     return (
-      <p role="status" className="mx-auto max-w-6xl px-5 py-12">
+      <p role="status" className="page-shell text-muted">
         กำลังโหลดสินค้า…
       </p>
     );
   if (product.isError)
     return (
-      <section className="mx-auto max-w-6xl px-5 py-12">
-        <p role="alert" className="text-red-700">
-          {product.error.message || 'โหลดสินค้าไม่สำเร็จ'}
+      <section className="page-shell">
+        <p role="alert" className="surface border-red-200 bg-red-50 p-5 text-red-800">
+          โหลดสินค้าไม่สำเร็จ กรุณาลองอีกครั้ง
         </p>
         <Link to="/products" className="mt-3 inline-block underline">
           กลับไปหน้าสินค้า
@@ -78,18 +99,16 @@ export function ProductDetailPage() {
     item.images?.[0];
 
   return (
-    <section className="mx-auto max-w-6xl px-5 py-12">
-      <Link to="/products" className="text-sm text-green-800 underline">
-        ← กลับไปหน้าสินค้า
-      </Link>
-      <div className="mt-5 grid gap-8 md:grid-cols-2">
-        <div>
-          <div className="flex min-h-72 items-center justify-center rounded-2xl bg-green-50 text-green-800">
+    <section className="page-shell">
+      <Link to="/products" className="mb-5 inline-flex min-h-10 items-center text-sm font-semibold text-forest-800 hover:underline">← สินค้าทั้งหมด</Link>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:gap-10">
+        <div className="min-w-0">
+          <div className="flex min-h-[22rem] items-center justify-center overflow-hidden rounded-[1.5rem] border border-line bg-white p-5 sm:min-h-[32rem] sm:p-8">
             {mainImage ? (
               <img
                 src={productImageUrl(mainImage)}
                 alt={item.name}
-                className="max-h-96 max-w-full rounded-xl object-contain"
+                className="max-h-[28rem] w-full rounded-xl object-contain"
               />
             ) : (
               <span>ไม่มีรูปสินค้า</span>
@@ -104,54 +123,44 @@ export function ProductDetailPage() {
                   onClick={() => setSelectedImageId(image.id)}
                   aria-label={`แสดงรูปที่ ${index + 1}`}
                   aria-pressed={mainImage?.id === image.id}
-                  className={`rounded-lg border-2 p-1 ${mainImage?.id === image.id ? 'border-green-700' : 'border-transparent'}`}
+                  className={`rounded-xl border-2 bg-white p-1.5 transition ${mainImage?.id === image.id ? 'border-forest-700 shadow-card' : 'border-transparent hover:border-line'}`}
                 >
                   <img
                     src={productImageUrl(image)}
                     alt={`${item.name} รูปที่ ${index + 1}`}
-                    className="h-16 w-20 rounded object-cover"
+                    className="h-16 w-16 rounded-lg object-cover sm:h-20 sm:w-20"
                   />
                 </button>
               ))}
             </div>
           )}
         </div>
-        <div>
-          <p className="text-sm text-green-800">{item.category?.name ?? 'สินค้าเกษตร'}</p>
-          <h1 className="mt-2 text-3xl font-bold">{item.name}</h1>
-          <p className="mt-4 whitespace-pre-wrap text-stone-600">{item.description || 'ไม่มีรายละเอียดสินค้า'}</p>
-          <p className="mt-5 text-2xl font-bold">
-            ฿{Number(item.price).toFixed(2)} <span className="text-base font-normal">/ {item.unit}</span>
+        <div className="surface min-w-0 p-5 sm:p-7 lg:sticky lg:top-28">
+          <p className="page-heading__eyebrow">{item.category?.name ?? 'สินค้าเกษตร'}</p>
+          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-forest-950 sm:text-4xl">{item.name}</h1>
+          <p className="mt-4 whitespace-pre-wrap leading-7 text-muted">{item.description || 'ไม่มีรายละเอียดสินค้า'}</p>
+          <div className="mt-6 rounded-2xl bg-harvest-50 px-4 py-4">
+          <p className="text-3xl font-extrabold tabular-nums tracking-tight text-forest-950">
+            ฿{Number(item.price).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-base font-semibold text-muted">/ {item.unit}</span>
           </p>
-          <p className="mt-2 text-sm text-stone-600">
-            ร้าน {item.farmer?.shopName ?? 'เกษตรกร'}
+          <p className="mt-2 text-sm text-muted">คงเหลือ {item.stock} {item.unit}</p>
+          </div>
+          <p className="mt-5 text-sm text-muted">
+            จัดจำหน่ายโดย{' '}
+            {item.farmer ? (
+              <Link to={`/stores/${item.farmer.id}`} className="font-bold text-forest-800 underline underline-offset-4">
+                {item.farmer.shopName}
+              </Link>
+            ) : (
+              'เกษตรกร'
+            )}
             {item.farmer?.province ? ` · ${item.farmer.province}` : ''} · คงเหลือ {item.stock}
           </p>
-          <button
-            type="button"
-            disabled={item.stock < 1 || item.status !== 'ACTIVE' || cartQuantity >= item.stock}
-            onClick={() =>
-              setCartMessage(
-                addItem(item) ? `เพิ่ม ${item.name} ลงตะกร้าแล้ว` : 'เพิ่มสินค้าไม่สำเร็จ สินค้าอาจหมดหรือเกินจำนวนคงเหลือ',
-              )
-            }
-            className="mt-6 rounded-lg bg-green-700 px-5 py-3 font-semibold text-white disabled:bg-stone-300"
-          >
-            {item.stock < 1 || item.status !== 'ACTIVE'
-              ? 'สินค้าหมด'
-              : cartQuantity >= item.stock
-                ? 'เพิ่มครบจำนวนคงเหลือแล้ว'
-                : 'เพิ่มลงตะกร้า'}
-          </button>
-          {cartMessage && (
-            <p role="status" className="mt-2 text-sm text-green-800">
-              {cartMessage}
-            </p>
-          )}
+          <AddToCartButton product={item} className="mt-6 w-full !min-h-12" />
         </div>
       </div>
-      <section className="mt-12 border-t border-stone-200 pt-8">
-        <h2 className="text-2xl font-bold">รีวิวสินค้า</h2>
+      <section className="mt-12 border-t border-line pt-8 sm:mt-16 sm:pt-10">
+        <PageHeader eyebrow="เสียงจากผู้ซื้อ" title="รีวิวสินค้า" description="ความคิดเห็นจากผู้ที่เคยซื้อสินค้านี้" aside={reviews.isSuccess ? <span className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-muted">{reviews.data.length} รีวิว</span> : undefined} />
         {reviews.isPending ? (
           <p role="status" className="mt-4">
             กำลังโหลดรีวิว…
@@ -165,7 +174,7 @@ export function ProductDetailPage() {
         ) : (
           <div className="mt-4 space-y-3">
             {reviews.data.map((review) => (
-              <article key={review.id} className="rounded-xl border border-stone-200 bg-white p-4">
+              <article key={review.id} className="surface p-4 sm:p-5">
                 <div className="flex items-center justify-between">
                   <strong>{review.user.fullName}</strong>
                   <span aria-label={`${review.rating} จาก 5 ดาว`}>
@@ -185,7 +194,7 @@ export function ProductDetailPage() {
         )}
         {user?.roles.includes('BUYER') && !reviews.data?.some((review) => review.userId === user.id) ? (
           <form
-            className="mt-6 max-w-xl space-y-3 rounded-xl bg-stone-50 p-4"
+            className="mt-6 max-w-2xl space-y-4 rounded-2xl border border-line bg-white p-5 shadow-card sm:p-6"
             onSubmit={(event) => {
               event.preventDefault();
               createMutation.mutate();
@@ -197,7 +206,7 @@ export function ProductDetailPage() {
               <select
                 value={rating}
                 onChange={(event) => setRating(Number(event.target.value))}
-                className="mt-1 block rounded-lg border border-stone-300 px-3 py-2"
+                className="field-control mt-1 max-w-xs"
               >
                 {[5, 4, 3, 2, 1].map((value) => (
                   <option key={value} value={value}>
@@ -212,17 +221,12 @@ export function ProductDetailPage() {
                 maxLength={2000}
                 value={comment}
                 onChange={(event) => setComment(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+                className="field-control mt-1"
               />
             </label>
-            {createMutation.isError && (
-              <p role="alert" className="text-sm text-red-700">
-                {createMutation.error.message || 'ส่งรีวิวไม่สำเร็จ'}
-              </p>
-            )}
             <button
               disabled={createMutation.isPending}
-              className="rounded-lg bg-green-700 px-4 py-2 text-white disabled:opacity-50"
+              className="button-primary disabled:opacity-50"
             >
               {createMutation.isPending ? 'กำลังส่ง…' : 'ส่งรีวิว'}
             </button>
@@ -230,7 +234,7 @@ export function ProductDetailPage() {
         ) : null}
         {user?.roles.includes('BUYER') && editingReviewId && (
           <form
-            className="mt-6 max-w-xl space-y-3 rounded-xl bg-stone-50 p-4"
+            className="mt-6 max-w-2xl space-y-4 rounded-2xl border border-line bg-white p-5 shadow-card sm:p-6"
             onSubmit={(event) => {
               event.preventDefault();
               updateMutation.mutate();
@@ -242,7 +246,7 @@ export function ProductDetailPage() {
               <select
                 value={rating}
                 onChange={(event) => setRating(Number(event.target.value))}
-                className="mt-1 block rounded-lg border border-stone-300 px-3 py-2"
+                className="field-control mt-1 max-w-xs"
               >
                 {[5, 4, 3, 2, 1].map((value) => (
                   <option key={value} value={value}>
@@ -257,25 +261,20 @@ export function ProductDetailPage() {
                 maxLength={2000}
                 value={comment}
                 onChange={(event) => setComment(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+                className="field-control mt-1"
               />
             </label>
-            {updateMutation.isError && (
-              <p role="alert" className="text-sm text-red-700">
-                แก้ไขรีวิวไม่สำเร็จ
-              </p>
-            )}
             <div className="flex gap-3">
               <button
                 disabled={updateMutation.isPending}
-                className="rounded-lg bg-green-700 px-4 py-2 text-white"
+                className="button-primary"
               >
                 บันทึกรีวิว
               </button>
               <button
                 type="button"
                 onClick={() => setEditingReviewId(null)}
-                className="rounded-lg border px-4 py-2"
+                className="button-secondary"
               >
                 ยกเลิก
               </button>
@@ -301,19 +300,25 @@ export function ProductDetailPage() {
                 <button
                   type="button"
                   disabled={deleteMutation.isPending}
-                  onClick={() => deleteMutation.mutate(review.id)}
+                  onClick={() => setReviewToDelete(review)}
                   className="text-sm text-red-700 underline"
                 >
                   ลบรีวิวของฉัน
                 </button>
               </div>
             ))}
-        {(deleteMutation.isError || createMutation.isError) && (
-          <p role="alert" className="mt-3 text-red-700">
-            {deleteMutation.error?.message || createMutation.error?.message}
-          </p>
-        )}
       </section>
+      {reviewToDelete && (
+        <ConfirmationModal
+          title="ยืนยันลบรีวิว"
+          description={`ต้องการลบรีวิวคะแนน ${reviewToDelete.rating} ดาว${reviewToDelete.comment ? ` “${reviewToDelete.comment.slice(0, 120)}”` : ''} ใช่หรือไม่?`}
+          confirmLabel="ยืนยันลบ"
+          pendingLabel="กำลังลบ…"
+          isPending={deleteMutation.isPending}
+          onCancel={() => setReviewToDelete(null)}
+          onConfirm={() => deleteMutation.mutate(reviewToDelete.id)}
+        />
+      )}
     </section>
   );
 }

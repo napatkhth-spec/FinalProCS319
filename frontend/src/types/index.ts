@@ -78,6 +78,23 @@ export interface FarmerProfile {
   _count?: { products: number; orders: number };
 }
 
+export interface PublicStorefront {
+  id: string;
+  shopName: string;
+  description: string | null;
+  province: string | null;
+  profileImage: string | null;
+  contactPhone: string | null;
+  verificationStatus: 'APPROVED';
+}
+
+export interface StorefrontData {
+  store: PublicStorefront;
+  productCount: number;
+  products: Product[];
+  pagination: { page: number; pageSize: number; total: number };
+}
+
 export interface FarmerApproval {
   id: string;
   shopName: string;

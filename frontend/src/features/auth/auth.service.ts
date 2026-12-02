@@ -1,8 +1,14 @@
 import { apiClient } from '../../lib/axios';
 import type { ApiResponse, AppRole, AuthResponseData, User } from '../../types';
+import { getRegistrationSuccessMessage } from './registration-response';
 
-export async function registerWithEmail(email: string, password: string, fullName: string): Promise<void> {
-  await apiClient.post('/auth/register', { email, password, fullName });
+export async function registerWithEmail(email: string, password: string, fullName: string): Promise<string> {
+  const response = await apiClient.post<ApiResponse<unknown>>('/auth/register', {
+    email,
+    password,
+    fullName,
+  });
+  return getRegistrationSuccessMessage(response.data);
 }
 
 export async function loginWithEmail(email: string, password: string): Promise<AuthResponseData> {

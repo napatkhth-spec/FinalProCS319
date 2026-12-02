@@ -52,3 +52,17 @@ test('cart refuses unavailable products and remains in the shared store across v
   assert.equal(cartPageSnapshot[0].quantity, 1);
   useCartStore.getState().clear();
 });
+
+test('cart can add a validated quantity at once and rejects zero, fractional, or excess quantities', () => {
+  const cart = useCartStore.getState();
+  cart.clear();
+
+  assert.equal(cart.addItem(product, 2), true);
+  assert.equal(useCartStore.getState().items[0].quantity, 2);
+  assert.equal(cart.addItem(product, 2), false);
+  assert.equal(cart.addItem(product, 0), false);
+  assert.equal(cart.addItem(product, -1), false);
+  assert.equal(cart.addItem(product, 1.5), false);
+  assert.equal(useCartStore.getState().items[0].quantity, 2);
+  cart.clear();
+});

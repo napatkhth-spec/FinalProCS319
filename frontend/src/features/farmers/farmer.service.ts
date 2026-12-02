@@ -1,5 +1,17 @@
 import { apiClient } from '../../lib/axios';
-import type { ApiResponse, FarmerApproval, FarmerProfile } from '../../types';
+import type { ApiResponse, FarmerApproval, FarmerProfile, StorefrontData } from '../../types';
+
+export async function getPublicStorefront(
+  farmerId: string,
+  pagination: { page: number; pageSize: number } = { page: 1, pageSize: 24 },
+): Promise<StorefrontData> {
+  const response = await apiClient.get<ApiResponse<StorefrontData>>(
+    `/farmers/${encodeURIComponent(farmerId)}/store`,
+    { params: pagination },
+  );
+  if (!response.data.data) throw new Error('ไม่พบร้านค้าหรือร้านนี้ยังไม่ผ่านการอนุมัติ');
+  return response.data.data;
+}
 
 export async function getMyFarmerProfile(): Promise<FarmerProfile> {
   const response = await apiClient.get<ApiResponse<FarmerProfile>>('/farmers/profile');

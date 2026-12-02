@@ -4,6 +4,7 @@ import {
   approveFarmerProfile,
   createFarmerProfile,
   getFarmerProfile,
+  getPublicFarmerStore,
   listPendingFarmerProfiles,
   updateFarmerProfile,
 } from '../services/farmer.service.js';
@@ -21,6 +22,24 @@ export const openFarmerShop: RequestHandler = async (request, response) => {
 export const getMyFarmerProfile: RequestHandler = async (request, response) => {
   if (!request.appUser) throw new HttpError(401, 'Authentication is required');
   response.json({ success: true, data: await getFarmerProfile(request.appUser.id) });
+};
+
+export const getPublicFarmerStoreHandler: RequestHandler = async (request, response) => {
+  const farmerId = z.uuid().safeParse(request.params.id);
+  if (!farmerId.success) throw new HttpError(400, 'Invalid farmer profile id');
+
+  const pagination = z
+    .object({
+      page: z.coerce.number().int().min(1).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(24),
+    })
+    .safeParse(request.query);
+  if (!pagination.success) throw new HttpError(400, 'Invalid store pagination');
+
+  response.json({
+    success: true,
+    data: await getPublicFarmerStore(farmerId.data, pagination.data),
+  });
 };
 
 export const updateMyFarmerProfile: RequestHandler = async (request, response) => {

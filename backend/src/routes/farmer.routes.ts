@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   approveFarmer,
   getMyFarmerProfile,
+  getPublicFarmerStoreHandler,
   listPendingFarmers,
   openFarmerShop,
   updateMyFarmerProfile,
@@ -13,6 +14,7 @@ import { createFarmerProfileSchema, updateFarmerProfileSchema } from '../validat
 export const farmerRouter = Router();
 
 farmerRouter.get('/profile', requireAccessToken, getMyFarmerProfile);
+farmerRouter.get('/:id/store', getPublicFarmerStoreHandler);
 farmerRouter.get('/admin/pending', requireAccessToken, requireRoles('ADMIN'), listPendingFarmers);
 farmerRouter.patch('/admin/:id/approve', requireAccessToken, requireRoles('ADMIN'), approveFarmer);
 farmerRouter.post(

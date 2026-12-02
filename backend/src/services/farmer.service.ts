@@ -4,6 +4,7 @@ import { prisma } from '../config/database.js';
 import type { CreateFarmerProfileInput, UpdateFarmerProfileInput } from '../validators/farmer.validator.js';
 import { encryptNationalId, hashNationalId } from '../utils/farmer-identity.js';
 import { HttpError } from '../utils/http-error.js';
+import { listProducts } from './product.service.js';
 
 const publicProfileSelect = {
   id: true,
@@ -124,6 +125,30 @@ export async function getFarmerProfile(userId: string) {
   });
   if (!profile) throw new HttpError(404, 'Farmer profile not found');
   return profile;
+}
+
+export async function getPublicFarmerStore(farmerId: string, pagination: { page: number; pageSize: number }) {
+  const store = await prisma.farmerProfile.findFirst({
+    where: { id: farmerId, verificationStatus: FarmerVerificationStatus.APPROVED },
+    select: {
+      id: true,
+      shopName: true,
+      description: true,
+      province: true,
+      profileImage: true,
+      contactPhone: true,
+      verificationStatus: true,
+    },
+  });
+  if (!store) throw new HttpError(404, 'Store not found');
+
+  const products = await listProducts({ ...pagination, farmerId: store.id });
+  return {
+    store,
+    productCount: products.pagination.total,
+    products: products.items,
+    pagination: products.pagination,
+  };
 }
 
 export async function updateFarmerProfile(userId: string, input: UpdateFarmerProfileInput) {

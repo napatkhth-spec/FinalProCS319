@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ConfirmationModal } from '../components/ConfirmationModal';
 import {
   createAddress,
   deleteAddress,
@@ -7,6 +8,12 @@ import {
   updateAddress,
   type AddressInput,
 } from '../features/addresses/address.service';
+import { useNotificationStore } from '../stores/notification.store';
+import type { Address } from '../types';
+import { MapPin, Plus } from 'lucide-react';
+import { PageHeader } from '../components/PageHeader';
+import { useInlineValidation } from '../hooks/useInlineValidation';
+import { FieldError } from '../components/FieldError';
 
 const emptyAddress: AddressInput = {
   recipientName: '',
@@ -23,44 +30,86 @@ export function AddressesPage() {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<AddressInput>(emptyAddress);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [addressToDelete, setAddressToDelete] = useState<Address | null>(null);
+  const validation = useInlineValidation();
   const addresses = useQuery({ queryKey: ['addresses'], queryFn: listAddresses });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['addresses'] });
   const save = useMutation({
     mutationFn: () => (editingId ? updateAddress(editingId, form) : createAddress(form)),
     onSuccess: async () => {
+      validation.clearValidation();
       setForm(emptyAddress);
       setEditingId(null);
       await refresh();
+      useNotificationStore
+        .getState()
+        .notify('success', 'บันทึกที่อยู่แล้ว', 'ข้อมูลที่อยู่ของคุณได้รับการบันทึกเรียบร้อย');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'บันทึกที่อยู่ไม่สำเร็จ', 'ตรวจสอบข้อมูลแล้วลองอีกครั้ง');
     },
   });
-  const remove = useMutation({ mutationFn: deleteAddress, onSuccess: refresh });
-  function submit(event: FormEvent) {
+  const remove = useMutation({
+    mutationFn: deleteAddress,
+    onSuccess: async () => {
+      setAddressToDelete(null);
+      await refresh();
+      useNotificationStore.getState().notify('success', 'ลบที่อยู่แล้ว', 'ลบที่อยู่จัดส่งเรียบร้อย');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'ลบที่อยู่ไม่สำเร็จ', 'ไม่สามารถลบที่อยู่นี้ได้ กรุณาลองอีกครั้ง');
+    },
+  });
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (save.isPending) return;
+    if (!validation.validateForm(event.currentTarget)) return;
     save.mutate();
   }
   function beginEdit(address: AddressInput & { id: string }) {
+    validation.clearValidation();
     setEditingId(address.id);
     const { id: _id, ...fields } = address;
     setForm(fields);
   }
 
   return (
-    <section className="mx-auto max-w-4xl px-5 py-12">
-      <h1 className="text-3xl font-bold">ที่อยู่จัดส่ง</h1>
+    <section className="page-shell">
+      <PageHeader eyebrow="ข้อมูลการจัดส่ง" title="ที่อยู่ของฉัน" description="จัดการสถานที่รับสินค้าและเลือกที่อยู่เริ่มต้น" />
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(19rem,0.9fr)]">
+      <div>
       {addresses.isPending ? (
         <p role="status" className="mt-5">
           กำลังโหลดที่อยู่…
         </p>
       ) : addresses.isError ? (
-        <p role="alert" className="mt-5 text-red-700">
-          โหลดที่อยู่ไม่สำเร็จ
-        </p>
+        <div className="surface border-red-200 bg-red-50 p-4">
+          <p role="alert" className="text-red-700">
+            โหลดที่อยู่ไม่สำเร็จ
+          </p>
+          <button
+            type="button"
+            onClick={() => void addresses.refetch()}
+            disabled={addresses.isFetching}
+            className="mt-2 min-h-11 rounded-lg px-3 text-sm font-medium text-green-800 underline disabled:opacity-50"
+          >
+            {addresses.isFetching ? 'กำลังโหลด…' : 'ลองอีกครั้ง'}
+          </button>
+        </div>
       ) : addresses.data.length === 0 ? (
-        <p className="mt-5 text-stone-600">ยังไม่มีที่อยู่จัดส่ง</p>
+        <div className="surface flex flex-col items-center px-6 py-12 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-forest-50 text-forest-800"><MapPin size={25} /></span>
+          <p className="mt-4 font-semibold text-forest-950">ยังไม่มีที่อยู่จัดส่ง</p>
+          <p className="mt-1 text-sm text-muted">เพิ่มที่อยู่ทางด้านข้างเพื่อเริ่มสั่งซื้อสินค้า</p>
+        </div>
       ) : (
         <div className="mt-5 space-y-3">
           {addresses.data.map((address) => (
-            <article key={address.id} className="rounded-xl border border-stone-200 bg-white p-4">
+          <article key={address.id} className="surface p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <strong>{address.recipientName}</strong> · {address.phone}
@@ -70,14 +119,14 @@ export function AddressesPage() {
                     {address.province} {address.postalCode}
                   </p>
                 </div>
-                <div className="flex gap-3">
-                  <button onClick={() => beginEdit(address)} className="text-sm text-green-800 underline">
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => beginEdit(address)} className="button-secondary min-h-10 px-3 text-sm">
                     แก้ไข
                   </button>
                   <button
                     disabled={remove.isPending}
-                    onClick={() => remove.mutate(address.id)}
-                    className="text-sm text-red-700 underline"
+                    onClick={() => setAddressToDelete(address)}
+                    className="button-quiet min-h-10 px-3 text-sm text-red-700 hover:bg-red-50"
                   >
                     ลบ
                   </button>
@@ -87,8 +136,9 @@ export function AddressesPage() {
           ))}
         </div>
       )}
-      <form onSubmit={submit} className="mt-8 grid gap-4 rounded-xl bg-stone-50 p-5 sm:grid-cols-2">
-        <h2 className="sm:col-span-2 text-xl font-semibold">{editingId ? 'แก้ไขที่อยู่' : 'เพิ่มที่อยู่ใหม่'}</h2>
+      </div>
+      <form noValidate onSubmit={submit} className="surface grid gap-4 p-5 sm:grid-cols-2 lg:sticky lg:top-28">
+        <h2 className="sm:col-span-2 text-xl font-bold text-forest-950">{editingId ? 'แก้ไขที่อยู่' : 'เพิ่มที่อยู่ใหม่'}</h2>
         {(
           [
             ['recipientName', 'ชื่อผู้รับ'],
@@ -106,9 +156,11 @@ export function AddressesPage() {
               required
               maxLength={key === 'addressLine' ? 300 : 120}
               value={form[key]}
-              onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))}
-              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+              onChange={(event) => { setForm((current) => ({ ...current, [key]: event.target.value })); validation.handleChange(event); }}
+              className="field-control mt-1"
+              {...validation.fieldProps(key, label)}
             />
+            <FieldError id={validation.errorId(key)} message={validation.errors[key]} />
           </label>
         ))}
         <label className="flex items-center gap-2 text-sm">
@@ -119,32 +171,40 @@ export function AddressesPage() {
           />
           ตั้งเป็นที่อยู่เริ่มต้น
         </label>
-        {(save.isError || remove.isError) && (
-          <p role="alert" className="sm:col-span-2 text-red-700">
-            {save.error?.message || remove.error?.message || 'ดำเนินการไม่สำเร็จ'}
-          </p>
-        )}
         <div className="flex gap-3 sm:col-span-2">
           <button
             disabled={save.isPending}
-            className="rounded-lg bg-green-700 px-4 py-2 text-white disabled:opacity-50"
+            className="button-primary sm:col-span-2 disabled:opacity-50"
           >
-            {save.isPending ? 'กำลังบันทึก…' : editingId ? 'บันทึกการแก้ไข' : 'เพิ่มที่อยู่'}
+            {save.isPending ? 'กำลังบันทึก…' : <><Plus size={17} />{editingId ? 'บันทึกการแก้ไข' : 'เพิ่มที่อยู่'}</>}
           </button>
           {editingId && (
             <button
               type="button"
               onClick={() => {
+                validation.clearValidation();
                 setEditingId(null);
                 setForm(emptyAddress);
               }}
-              className="rounded-lg border px-4 py-2"
+              className="button-secondary sm:col-span-2"
             >
               ยกเลิก
             </button>
           )}
         </div>
       </form>
+      </div>
+      {addressToDelete && (
+        <ConfirmationModal
+          title="ยืนยันลบที่อยู่"
+          description={`ต้องการลบที่อยู่ของ ${addressToDelete.recipientName} ที่ ${addressToDelete.addressLine}, ${addressToDelete.district}, ${addressToDelete.province} ใช่หรือไม่?`}
+          confirmLabel="ยืนยันลบ"
+          pendingLabel="กำลังลบ…"
+          isPending={remove.isPending}
+          onCancel={() => setAddressToDelete(null)}
+          onConfirm={() => remove.mutate(addressToDelete.id)}
+        />
+      )}
     </section>
   );
 }

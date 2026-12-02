@@ -26,6 +26,8 @@ const origin = 'http://localhost:5173';
 const users = new Map<string, any>();
 const originalDescriptors = new Map<string, PropertyDescriptor | undefined>();
 let failRegistrationAfterCreate = false;
+let forceRegistrationUniqueConflict = false;
+let transactionQueue = Promise.resolve();
 let userNumber = 0;
 let requestIp = 1;
 let server: ReturnType<typeof app.listen>;
@@ -47,6 +49,9 @@ function findUser(where: Record<string, any>) {
 
 const userModel = {
   create: async ({ data }: any) => {
+    if (forceRegistrationUniqueConflict) {
+      throw Object.assign(new Error('unique'), { code: 'P2002', meta: { target: ['email'] } });
+    }
     if ([...users.values()].some((user) => user.email.toLowerCase() === data.email.toLowerCase())) {
       throw Object.assign(new Error('unique'), { code: 'P2002' });
     }
@@ -138,6 +143,12 @@ const userRoleAssignmentModel = {
 
 function installPrismaStub() {
   const transaction = async (callback: (tx: any) => Promise<unknown>) => {
+    const previousTransaction = transactionQueue;
+    let releaseTransaction: () => void = () => {};
+    transactionQueue = new Promise<void>((resolve) => {
+      releaseTransaction = resolve;
+    });
+    await previousTransaction;
     const snapshot = snapshotUsers();
     try {
       const result = await callback({
@@ -145,6 +156,13 @@ function installPrismaStub() {
         farmerProfile: farmerProfileModel,
         userRoleAssignment: userRoleAssignmentModel,
         $queryRaw: async (query: any) => {
+          if (String(query.sql ?? '').includes('FROM public.users')) {
+            const requestedEmail = String(query.values[0]).trim().toLowerCase();
+            const duplicate = [...users.values()].find(
+              (candidate) => candidate.email.trim().toLowerCase() === requestedEmail,
+            );
+            return duplicate ? [{ id: duplicate.id }] : [];
+          }
           const requestedName = String(query.values[0]).trim().replace(/\s+/g, ' ').toLowerCase();
           const exists = [...users.values()].some((candidate) => {
             const profile = candidate.farmerProfile;
@@ -159,6 +177,8 @@ function installPrismaStub() {
       users.clear();
       for (const [id, user] of snapshot) users.set(id, user);
       throw error;
+    } finally {
+      releaseTransaction();
     }
   };
   for (const [key, value] of Object.entries({
@@ -235,6 +255,7 @@ before(() => {
 beforeEach(() => {
   users.clear();
   failRegistrationAfterCreate = false;
+  forceRegistrationUniqueConflict = false;
 });
 
 after(async () => {
@@ -306,15 +327,95 @@ test('register creates only a database user and BUYER role; client roles are rej
   assert.equal(users.size, 1);
 });
 
-test('duplicate registration does not create another account', async () => {
-  const body = {
-    email: 'duplicate@marketplace.invalid',
-    password: randomBytes(24).toString('base64url'),
-    fullName: 'Test Duplicate',
-  };
-  assert.equal((await request('/api/auth/register', { method: 'POST', body })).status, 202);
-  assert.equal((await request('/api/auth/register', { method: 'POST', body })).status, 202);
+test('duplicate emails return 409 for case and surrounding-space variants without creating users or roles', async () => {
+  const password = randomBytes(24).toString('base64url');
+  const initial = await request('/api/auth/register', {
+    method: 'POST',
+    body: { email: 'test@gmail.com', password, fullName: 'Original Account' },
+  });
+  assert.equal(initial.status, 202);
+
+  const existing = [...users.values()][0];
+  const originalRoleCount = existing.roles.length;
+  for (const email of ['TEST@gmail.com', 'Test@Gmail.com', ' test@gmail.com ', 'test@gmail.com']) {
+    const response = await request('/api/auth/register', {
+      method: 'POST',
+      body: { email, password, fullName: 'Duplicate Account' },
+    });
+    const body = (await response.json()) as any;
+    assert.equal(response.status, 409);
+    assert.equal(body.success, false);
+    assert.equal(body.code, 'EMAIL_ALREADY_EXISTS');
+    assert.equal(body.message, 'อีเมลนี้ถูกใช้งานแล้ว กรุณาใช้อีเมลอื่น');
+  }
+
   assert.equal(users.size, 1);
+  assert.equal(existing.roles.length, originalRoleCount);
+  assert.equal(existing.fullName, 'Original Account');
+});
+
+test('normalized comparison also detects legacy rows with padded or mixed-case emails', async () => {
+  const existing = await seedUser([AppRole.BUYER], { email: ' Test@Gmail.com ' });
+  const originalRoleCount = existing.roles.length;
+  const response = await request('/api/auth/register', {
+    method: 'POST',
+    body: {
+      email: 'test@gmail.com',
+      password: randomBytes(24).toString('base64url'),
+      fullName: 'Legacy Duplicate',
+    },
+  });
+  const body = (await response.json()) as any;
+
+  assert.equal(response.status, 409);
+  assert.equal(body.code, 'EMAIL_ALREADY_EXISTS');
+  assert.equal(users.size, 1);
+  assert.equal(existing.roles.length, originalRoleCount);
+});
+
+test('concurrent registrations for one normalized email create exactly one user and role', async () => {
+  const password = randomBytes(24).toString('base64url');
+  const responses = await Promise.all([
+    request('/api/auth/register', {
+      method: 'POST',
+      body: { email: 'Race@Gmail.com', password, fullName: 'Race Winner A' },
+    }),
+    request('/api/auth/register', {
+      method: 'POST',
+      body: { email: ' race@gmail.com ', password, fullName: 'Race Winner B' },
+    }),
+  ]);
+  const statuses = responses.map((response) => response.status).sort();
+  assert.deepEqual(statuses, [202, 409]);
+  const conflict = responses.find((response) => response.status === 409);
+  assert.ok(conflict);
+  assert.equal(((await conflict.json()) as any).code, 'EMAIL_ALREADY_EXISTS');
+  assert.equal(users.size, 1);
+  assert.equal(
+    [...users.values()].reduce((total, user) => total + user.roles.length, 0),
+    1,
+  );
+});
+
+test('database unique constraint violations are translated to EMAIL_ALREADY_EXISTS', async () => {
+  forceRegistrationUniqueConflict = true;
+  const response = await request('/api/auth/register', {
+    method: 'POST',
+    body: {
+      email: 'constraint-race@gmail.com',
+      password: randomBytes(24).toString('base64url'),
+      fullName: 'Constraint Race',
+    },
+  });
+  const body = (await response.json()) as any;
+
+  assert.equal(response.status, 409);
+  assert.equal(body.code, 'EMAIL_ALREADY_EXISTS');
+  assert.equal(users.size, 0);
+  assert.equal(
+    [...users.values()].reduce((total, user) => total + user.roles.length, 0),
+    0,
+  );
 });
 
 test('login returns the real sanitized user profile and a stateless access token without a cookie', async () => {

@@ -3,7 +3,7 @@ import type { CartItem, Product } from '../types';
 
 interface CartState {
   items: CartItem[];
-  addItem: (product: Product) => boolean;
+  addItem: (product: Product, quantity?: number) => boolean;
   removeItem: (productId: string) => void;
   setQuantity: (productId: string, quantity: number) => void;
   clear: () => void;
@@ -11,29 +11,25 @@ interface CartState {
 
 export const useCartStore = create<CartState>((set) => ({
   items: [],
-  addItem: (product) => {
+  addItem: (product, quantity = 1) => {
     if (product.status !== 'ACTIVE' || product.stock < 1) return false;
+    if (!Number.isSafeInteger(quantity) || quantity < 1) return false;
     let added = true;
     set((state) => {
       const existing = state.items.find((item) => item.product.id === product.id);
-      if ((existing?.quantity ?? 0) >= product.stock) {
+      if ((existing?.quantity ?? 0) + quantity > product.stock) {
         added = false;
-        if (!existing) return state;
-        return {
-          items: state.items.map((item) =>
-            item.product.id === product.id
-              ? { ...item, product, quantity: Math.min(item.quantity, product.stock) }
-              : item,
-          ),
-        };
+        return state;
       }
       return existing
         ? {
             items: state.items.map((item) =>
-              item.product.id === product.id ? { ...item, product, quantity: item.quantity + 1 } : item,
+              item.product.id === product.id
+                ? { ...item, product, quantity: item.quantity + quantity }
+                : item,
             ),
           }
-        : { items: [...state.items, { product, quantity: 1 }] };
+        : { items: [...state.items, { product, quantity }] };
     });
     return added;
   },
