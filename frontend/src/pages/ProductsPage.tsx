@@ -6,13 +6,15 @@ import { ProductCard } from '../features/products/ProductCard';
 import { listProducts } from '../features/products/product.service';
 import { THAI_PROVINCES } from '../constants/thai-provinces';
 import { PageHeader } from '../components/PageHeader';
+import { useSearchParams } from 'react-router';
 
 const PRODUCT_PAGE_SIZE = 24;
 
 export function ProductsPage() {
+  const [searchParams] = useSearchParams();
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const [categoryId, setCategoryId] = useState(() => searchParams.get('categoryId') ?? '');
   const [province, setProvince] = useState('');
   const [page, setPage] = useState(1);
 

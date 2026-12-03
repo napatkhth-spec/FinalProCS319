@@ -5,6 +5,7 @@ import type { CreateFarmerProfileInput, UpdateFarmerProfileInput } from '../vali
 import { encryptNationalId, hashNationalId } from '../utils/farmer-identity.js';
 import { HttpError } from '../utils/http-error.js';
 import { listProducts } from './product.service.js';
+import { getShopReviewSummary } from './shop-review.service.js';
 
 const publicProfileSelect = {
   id: true,
@@ -142,12 +143,16 @@ export async function getPublicFarmerStore(farmerId: string, pagination: { page:
   });
   if (!store) throw new HttpError(404, 'Store not found');
 
-  const products = await listProducts({ ...pagination, farmerId: store.id });
+  const [products, reviewSummary] = await Promise.all([
+    listProducts({ ...pagination, farmerId: store.id }),
+    getShopReviewSummary(store.id),
+  ]);
   return {
     store,
     productCount: products.pagination.total,
     products: products.items,
     pagination: products.pagination,
+    reviewSummary,
   };
 }
 

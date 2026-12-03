@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import type { User } from '../types';
+import { queryClient } from '../lib/query-client.ts';
+import { useCartStore } from './cart.store.ts';
 
 interface AuthState {
   user: User | null;
@@ -37,7 +39,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   authVersion: 0,
   isInitialized: false,
   setSession: (user, accessToken) => {
+    const identityChanged = useAuthStore.getState().user?.id !== user.id;
     writeStoredAccessToken(accessToken);
+    if (identityChanged) queryClient.clear();
+    useCartStore.getState().setCartOwner(user.id);
     set((state) => ({
       user,
       accessToken,
@@ -47,6 +52,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
   clearSession: () => {
     writeStoredAccessToken(null);
+    queryClient.clear();
+    useCartStore.getState().setCartOwner(null);
     set((state) => ({
       user: null,
       accessToken: null,
@@ -54,18 +61,24 @@ export const useAuthStore = create<AuthState>((set) => ({
       isInitialized: true,
     }));
   },
-  initializeAnonymous: () =>
+  initializeAnonymous: () => {
+    queryClient.clear();
+    useCartStore.getState().setCartOwner(null);
     set((state) => ({
       user: null,
       accessToken: null,
       authVersion: state.authVersion + 1,
       isInitialized: true,
-    })),
-  beginSessionInitialization: (accessToken) =>
+    }));
+  },
+  beginSessionInitialization: (accessToken) => {
+    queryClient.clear();
+    useCartStore.getState().setCartOwner(null);
     set((state) => ({
       user: null,
       accessToken,
       authVersion: state.authVersion + 1,
       isInitialized: false,
-    })),
+    }));
+  },
 }));

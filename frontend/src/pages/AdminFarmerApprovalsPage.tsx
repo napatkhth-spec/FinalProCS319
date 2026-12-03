@@ -5,20 +5,26 @@ import { StatusBadge } from '../components/StatusBadge';
 import { approveFarmer, listPendingFarmers } from '../features/farmers/farmer.service';
 import { useNotificationStore } from '../stores/notification.store';
 import { PageHeader } from '../components/PageHeader';
+import { useAuthStore } from '../stores/auth.store';
 
 export function AdminFarmerApprovalsPage() {
   const queryClient = useQueryClient();
+  const adminId = useAuthStore((state) => state.user?.id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [applicationToApprove, setApplicationToApprove] = useState<{
     id: string;
     shopName: string;
   } | null>(null);
-  const applications = useQuery({ queryKey: ['admin', 'farmer-approvals'], queryFn: listPendingFarmers });
+  const applications = useQuery({
+    queryKey: ['admin', adminId, 'farmer-approvals'],
+    queryFn: listPendingFarmers,
+    enabled: Boolean(adminId),
+  });
   const approval = useMutation({
     mutationFn: approveFarmer,
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['admin', 'farmer-approvals'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', adminId, 'farmer-approvals'] }),
         queryClient.invalidateQueries({ queryKey: ['farmer-profile'] }),
       ]);
       setSelectedId(null);

@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { isAxiosError } from 'axios';
 import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Minus, Plus, ShoppingBasket, Trash2 } from 'lucide-react';
@@ -13,37 +14,62 @@ import { useNotificationStore } from '../stores/notification.store';
 import type { Product } from '../types';
 import { PageHeader } from '../components/PageHeader';
 import { FieldError } from '../components/FieldError';
+import { useAuthStore } from '../stores/auth.store';
+
+const DEMO_SHIPPING_PER_SHOP = 40;
 
 export function CartPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { items, removeItem, setQuantity, clear } = useCartStore();
+  const {
+    items: storedItems,
+    ownerUserId,
+    removeItem,
+    setQuantity,
+    clear,
+  } = useCartStore();
+  const userId = useAuthStore((state) => state.user?.id);
+  const items = ownerUserId && ownerUserId === userId ? storedItems : [];
   const [addressId, setAddressId] = useState('');
   const [addressError, setAddressError] = useState('');
   const addressSelectRef = useRef<HTMLSelectElement>(null);
   const orderSubmittingRef = useRef(false);
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'ONLINE'>('COD');
   const [productToRemove, setProductToRemove] = useState<Product | null>(null);
-  const addresses = useQuery({ queryKey: ['addresses'], queryFn: listAddresses });
+  const addresses = useQuery({ queryKey: ['addresses', userId], queryFn: listAddresses, enabled: Boolean(userId) });
+  useEffect(() => {
+    if (!addressId && addresses.data?.length) {
+      setAddressId(addresses.data.find((address) => address.isDefault)?.id ?? addresses.data[0].id);
+    }
+  }, [addressId, addresses.data]);
   const orderMutation = useMutation({
     mutationFn: () =>
-      createOrder({
+      ownerUserId === userId && userId
+        ? createOrder({
         addressId,
         paymentMethod,
         items: items.map(({ product, quantity }) => ({ productId: product.id, quantity })),
-      }),
-    onSuccess: async (order) => {
+          })
+        : Promise.reject(new Error('ไม่พบตะกร้าของบัญชีปัจจุบัน')),
+    onSuccess: async (orders) => {
       clear();
-      await queryClient.invalidateQueries({ queryKey: ['orders'] });
+      await queryClient.invalidateQueries({ queryKey: ['orders', 'buyer', userId] });
       useNotificationStore
         .getState()
-        .notify('success', 'สั่งซื้อสำเร็จ', `หมายเลขคำสั่งซื้อ ${order.orderNumber}`);
-      navigate(`/orders?created=${encodeURIComponent(order.orderNumber)}`);
+        .notify('success', 'สั่งซื้อสำเร็จ', `สร้าง ${orders.length} คำสั่งซื้อ แยกตามร้านค้า`);
+      navigate(`/orders?created=${encodeURIComponent(orders[0]?.orderNumber ?? '')}`);
     },
-    onError: () => {
+    onError: (error) => {
+      const stockConflict = isAxiosError(error) && error.response?.status === 409;
       useNotificationStore
         .getState()
-        .notify('error', 'สร้างคำสั่งซื้อไม่สำเร็จ', 'ตรวจสอบที่อยู่และสินค้าในตะกร้าแล้วลองอีกครั้ง');
+        .notify(
+          'error',
+          'สร้างคำสั่งซื้อไม่สำเร็จ',
+          stockConflict
+            ? 'สินค้า สถานะร้าน หรือจำนวนคงเหลือเปลี่ยนแปลง กรุณาตรวจตะกร้าแล้วลองใหม่'
+            : 'ตรวจสอบที่อยู่และสินค้าในตะกร้าแล้วลองอีกครั้ง',
+        );
     },
     onSettled: () => {
       orderSubmittingRef.current = false;
@@ -51,6 +77,16 @@ export function CartPage() {
   });
   const itemCount = items.reduce((count, item) => count + item.quantity, 0);
   const total = items.reduce((sum, item) => sum + Number(item.product.price) * item.quantity, 0);
+  const shopGroups = Array.from(
+    items.reduce((groups, item) => {
+      const key = item.product.farmer?.id ?? item.product.farmerId;
+      const group = groups.get(key) ?? { shopName: item.product.farmer?.shopName ?? 'ร้านเกษตรกร', items: [] as typeof items };
+      group.items.push(item);
+      groups.set(key, group);
+      return groups;
+    }, new Map<string, { shopName: string; items: typeof items }>()),
+  );
+  const shippingTotal = shopGroups.length * DEMO_SHIPPING_PER_SHOP;
 
   function confirmRemoveProduct() {
     if (!productToRemove) return;
@@ -100,8 +136,15 @@ export function CartPage() {
                 เลือกสินค้าเพิ่ม
               </Link>
             </div>
-            <div className="space-y-3">
-              {items.map(({ product, quantity }) => {
+            <div className="space-y-6">
+              {shopGroups.map(([shopId, group]) => (
+                <section key={shopId} aria-label={`สินค้าจาก${group.shopName}`}>
+                  <h3 className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-forest-50 px-4 py-3 text-sm font-bold text-forest-950">
+                    <span>{group.shopName}</span>
+                    <span className="tabular-nums">ยอดร้าน {formatBaht(group.items.reduce((sum, item) => sum + Number(item.product.price) * item.quantity, 0))}</span>
+                  </h3>
+                  <div className="space-y-3">
+              {group.items.map(({ product, quantity }) => {
                 const image = product.images?.find((entry) => entry.isPrimary) ?? product.images?.[0];
                 const subtotal = Number(product.price) * quantity;
 
@@ -149,6 +192,7 @@ export function CartPage() {
                       <p className="mt-1 text-sm font-medium text-stone-700">
                         {formatBaht(Number(product.price))} / {product.unit}
                       </p>
+                      <p className="mt-1 text-xs text-stone-500">คงเหลือ {product.stock} {product.unit}</p>
                       {product.status !== 'ACTIVE' && (
                         <div className="mt-2">
                           <StatusBadge kind="product" status={product.status} />
@@ -196,6 +240,9 @@ export function CartPage() {
                   </article>
                 );
               })}
+                  </div>
+                </section>
+              ))}
             </div>
           </section>
 
@@ -205,12 +252,16 @@ export function CartPage() {
               <span>สินค้า {itemCount} ชิ้น</span>
               <span className="tabular-nums">{formatBaht(total)}</span>
             </div>
+            <div className="mt-2 flex items-center justify-between gap-3 text-sm text-stone-600">
+              <span>ค่าจัดส่งเดโม ({shopGroups.length} ร้าน × ฿{DEMO_SHIPPING_PER_SHOP})</span>
+              <span className="tabular-nums">{formatBaht(shippingTotal)}</span>
+            </div>
             <div className="mt-4 border-t border-stone-200 pt-4">
               <div className="flex items-center justify-between gap-3">
-                <span className="font-semibold text-stone-900">ยอดรวมสินค้า</span>
-                <strong className="text-xl tabular-nums text-green-900">{formatBaht(total)}</strong>
+                <span className="font-semibold text-stone-900">ยอดรวมโดยประมาณ</span>
+                <strong className="text-xl tabular-nums text-green-900">{formatBaht(total + shippingTotal)}</strong>
               </div>
-              <p className="mt-1 text-xs leading-5 text-stone-500">ค่าจัดส่ง (ถ้ามี) จะแสดงตามข้อมูลคำสั่งซื้อ</p>
+              <p className="mt-1 text-xs leading-5 text-stone-500">ค่าจัดส่งเดโมกำหนดโดยระบบ ฿40 ต่อร้าน และคิดแยกในแต่ละคำสั่งซื้อ</p>
             </div>
 
             <div className="mt-6 space-y-5 border-t border-stone-100 pt-5">
@@ -276,6 +327,7 @@ export function CartPage() {
                     <option value="COD">เก็บเงินปลายทาง</option>
                     <option value="ONLINE">ชำระเงินออนไลน์</option>
                   </select>
+                  {paymentMethod === 'ONLINE' && <p className="mt-1 text-xs leading-5 text-amber-800">โหมดสาธิต: ยังไม่มีเกตเวย์ชำระเงินออนไลน์ การชำระเงินจะคงสถานะรอดำเนินการ</p>}
                 </label>
               </div>
             </div>

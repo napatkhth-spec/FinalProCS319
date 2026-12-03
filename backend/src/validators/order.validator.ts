@@ -22,7 +22,8 @@ export const createOrderSchema = z
     addressId: z.uuid(),
     items: itemsSchema,
     paymentMethod: z.enum(PaymentMethod),
-    shippingFee: z.number().finite().min(0).max(99_999.99).default(0),
+    // Accepted for older clients, but the server calculates its own shipping fee.
+    shippingFee: z.number().finite().min(0).max(99_999.99).optional(),
     note: z.string().trim().max(1000).nullable().optional(),
   })
   .strict();

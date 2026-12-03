@@ -22,9 +22,20 @@ export function AuthInitializer({ children }: PropsWithChildren) {
     }
 
     beginSessionInitialization(accessToken);
+    const expectedAuthVersion = useAuthStore.getState().authVersion;
     initialization.current = getCurrentUser()
-      .then((user) => setSession(user, accessToken))
-      .catch(() => clearSession())
+      .then((user) => {
+        const current = useAuthStore.getState();
+        if (current.authVersion === expectedAuthVersion && current.accessToken === accessToken) {
+          setSession(user, accessToken);
+        }
+      })
+      .catch(() => {
+        const current = useAuthStore.getState();
+        if (current.authVersion === expectedAuthVersion && current.accessToken === accessToken) {
+          clearSession();
+        }
+      })
       .finally(() => {
         initialization.current = null;
       });

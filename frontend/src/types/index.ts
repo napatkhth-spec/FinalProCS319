@@ -93,6 +93,34 @@ export interface StorefrontData {
   productCount: number;
   products: Product[];
   pagination: { page: number; pageSize: number; total: number };
+  reviewSummary: ShopReviewSummary;
+}
+
+export interface ShopReviewSummary {
+  averageRating: number;
+  totalReviews: number;
+  ratingDistribution: Record<'1' | '2' | '3' | '4' | '5', number>;
+}
+
+export interface ShopReview {
+  id: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+  reviewerName: string;
+  shopName: string;
+}
+
+export interface ShopReviewPage {
+  items: ShopReview[];
+  pagination: { page: number; pageSize: number; total: number };
+}
+
+export interface ShopReviewStatusEntry {
+  orderId: string;
+  status: Order['status'];
+  review: Pick<ShopReview, 'id' | 'rating' | 'comment' | 'createdAt' | 'updatedAt'> | null;
 }
 
 export interface FarmerApproval {
@@ -147,6 +175,22 @@ export interface Order {
   }>;
   buyer: { id: string; fullName: string };
   farmer: { id: string; shopName: string };
+}
+
+export type AdminOrderView = 'incoming' | 'buyer';
+
+export interface AdminOrderFilters {
+  page: number;
+  pageSize: number;
+  search?: string;
+  status?: Order['status'];
+  dateFrom?: string;
+  dateTo?: string;
+}
+
+export interface PaginatedOrders {
+  items: Order[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
 }
 
 export interface ApiResponse<T> {

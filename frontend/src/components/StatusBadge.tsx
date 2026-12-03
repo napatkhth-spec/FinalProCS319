@@ -52,11 +52,16 @@ export function getStatusLabel<Kind extends StatusKind>(
 export function StatusBadge<Kind extends StatusKind>({
   kind,
   status,
+  paymentMethod,
 }: {
   kind: Kind;
   status: StatusValues[Kind];
+  paymentMethod?: 'COD' | 'ONLINE';
 }) {
-  const appearance = statusAppearance[kind][status];
+  const baseAppearance = statusAppearance[kind][status];
+  const appearance = kind === 'payment' && status === 'PENDING' && paymentMethod === 'COD'
+    ? { ...baseAppearance, label: 'รอเก็บเงิน' }
+    : baseAppearance;
 
   return (
     <span

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
-import { ClipboardCheck, LayoutDashboard, Menu, Tags, X } from 'lucide-react';
+import { ClipboardCheck, LayoutDashboard, Menu, ShoppingBag, Tags, X } from 'lucide-react';
 import { NotificationViewport } from '../components/NotificationViewport';
 
 const adminNav = [
   { to: '/admin', label: 'ภาพรวม', icon: LayoutDashboard, end: true },
+  { to: '/admin/orders', label: 'จัดการคำสั่งซื้อ', icon: ShoppingBag, end: false },
   { to: '/admin/farmer-approvals', label: 'อนุมัติร้านค้า', icon: ClipboardCheck, end: false },
   { to: '/admin/categories', label: 'หมวดหมู่สินค้า', icon: Tags, end: false },
 ];

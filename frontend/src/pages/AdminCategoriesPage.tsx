@@ -114,11 +114,12 @@ export function AdminCategoriesPage() {
                   แก้ไข
                 </button>
                 <button
-                  disabled={remove.isPending}
+                  disabled={remove.isPending || (category._count?.products ?? 0) > 0 || (category._count?.children ?? 0) > 0}
                   onClick={() => setCategoryToDelete(category)}
-                  className="min-h-10 rounded-md px-3 text-sm font-medium text-red-700 underline disabled:opacity-50"
+                  title={(category._count?.products ?? 0) > 0 || (category._count?.children ?? 0) > 0 ? 'ย้ายสินค้าหรือหมวดย่อยออกก่อนลบหมวดหมู่นี้' : undefined}
+                  className="min-h-10 rounded-md px-3 text-sm font-medium text-red-700 underline disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  ลบ
+                  {(category._count?.products ?? 0) > 0 || (category._count?.children ?? 0) > 0 ? 'มีข้อมูลอ้างอิง' : 'ลบ'}
                 </button>
               </div>
             </div>

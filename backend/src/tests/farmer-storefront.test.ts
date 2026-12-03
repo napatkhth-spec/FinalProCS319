@@ -72,6 +72,7 @@ const products = [
 
 const originalFarmerProfile = Object.getOwnPropertyDescriptor(prisma, 'farmerProfile');
 const originalProduct = Object.getOwnPropertyDescriptor(prisma, 'product');
+const originalShopReview = Object.getOwnPropertyDescriptor(prisma, 'shopReview');
 const originalTransaction = Object.getOwnPropertyDescriptor(prisma, '$transaction');
 let server: ReturnType<typeof app.listen>;
 let baseUrl = '';
@@ -101,6 +102,10 @@ Object.defineProperty(prisma, 'product', {
     count: async ({ where }: any) => products.filter((product) => product.farmerId === where.farmerId).length,
   },
 });
+Object.defineProperty(prisma, 'shopReview', {
+  configurable: true,
+  value: { groupBy: async () => [] },
+});
 Object.defineProperty(prisma, '$transaction', {
   configurable: true,
   value: (operations: Promise<unknown>[]) => Promise.all(operations),
@@ -118,6 +123,7 @@ after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   if (originalFarmerProfile) Object.defineProperty(prisma, 'farmerProfile', originalFarmerProfile);
   if (originalProduct) Object.defineProperty(prisma, 'product', originalProduct);
+  if (originalShopReview) Object.defineProperty(prisma, 'shopReview', originalShopReview);
   if (originalTransaction) Object.defineProperty(prisma, '$transaction', originalTransaction);
 });
 
@@ -132,6 +138,11 @@ test('public storefront paginates only the requested approved farmer products', 
   assert.equal(body.data.products.length, 1);
   assert.equal(body.data.products[0].name, 'สินค้า A2');
   assert.equal(body.data.pagination.page, 2);
+  assert.deepEqual(body.data.reviewSummary, {
+    averageRating: 0,
+    totalReviews: 0,
+    ratingDistribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+  });
   const responseText = JSON.stringify(body);
   assert.equal(responseText.includes('nationalId'), false);
   assert.equal(responseText.includes('passwordHash'), false);

@@ -74,5 +74,9 @@ export async function deleteProductImage(productId: string, imageId: string): Pr
 }
 
 export async function archiveProduct(id: string): Promise<void> {
+  await apiClient.patch(`/products/${id}/archive`);
+}
+
+export async function deleteProduct(id: string): Promise<void> {
   await apiClient.delete(`/products/${id}`);
 }

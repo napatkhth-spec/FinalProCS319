@@ -14,6 +14,7 @@ import { MapPin, Plus } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { useInlineValidation } from '../hooks/useInlineValidation';
 import { FieldError } from '../components/FieldError';
+import { useAuthStore } from '../stores/auth.store';
 
 const emptyAddress: AddressInput = {
   recipientName: '',
@@ -32,8 +33,10 @@ export function AddressesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addressToDelete, setAddressToDelete] = useState<Address | null>(null);
   const validation = useInlineValidation();
-  const addresses = useQuery({ queryKey: ['addresses'], queryFn: listAddresses });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['addresses'] });
+  const userId = useAuthStore((state) => state.user?.id);
+  const addressQueryKey = ['addresses', userId];
+  const addresses = useQuery({ queryKey: addressQueryKey, queryFn: listAddresses, enabled: Boolean(userId) });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: addressQueryKey });
   const save = useMutation({
     mutationFn: () => (editingId ? updateAddress(editingId, form) : createAddress(form)),
     onSuccess: async () => {
@@ -63,6 +66,14 @@ export function AddressesPage() {
         .getState()
         .notify('error', 'ลบที่อยู่ไม่สำเร็จ', 'ไม่สามารถลบที่อยู่นี้ได้ กรุณาลองอีกครั้ง');
     },
+  });
+  const makeDefault = useMutation({
+    mutationFn: (address: Address) => updateAddress(address.id, { ...address, isDefault: true }),
+    onSuccess: async () => {
+      await refresh();
+      useNotificationStore.getState().notify('success', 'เปลี่ยนที่อยู่เริ่มต้นแล้ว', 'ใช้ที่อยู่นี้สำหรับการสั่งซื้อครั้งถัดไป');
+    },
+    onError: () => useNotificationStore.getState().notify('error', 'เปลี่ยนที่อยู่ไม่สำเร็จ', 'กรุณาลองอีกครั้ง'),
   });
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,6 +131,16 @@ export function AddressesPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {!address.isDefault && (
+                    <button
+                      type="button"
+                      disabled={makeDefault.isPending}
+                      onClick={() => makeDefault.mutate(address)}
+                      className="button-secondary min-h-10 px-3 text-sm disabled:opacity-50"
+                    >
+                      ตั้งเป็นค่าเริ่มต้น
+                    </button>
+                  )}
                   <button onClick={() => beginEdit(address)} className="button-secondary min-h-10 px-3 text-sm">
                     แก้ไข
                   </button>
@@ -155,6 +176,9 @@ export function AddressesPage() {
             <input
               required
               maxLength={key === 'addressLine' ? 300 : 120}
+              inputMode={key === 'postalCode' || key === 'phone' ? 'numeric' : undefined}
+              pattern={key === 'postalCode' ? '[0-9]{5}' : key === 'phone' ? '[0-9+() -]{9,20}' : undefined}
+              title={key === 'postalCode' ? 'กรุณากรอกรหัสไปรษณีย์ 5 หลัก' : undefined}
               value={form[key]}
               onChange={(event) => { setForm((current) => ({ ...current, [key]: event.target.value })); validation.handleChange(event); }}
               className="field-control mt-1"

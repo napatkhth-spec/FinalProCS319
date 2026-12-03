@@ -10,6 +10,7 @@ import { prisma } from '../config/database.js';
 import { HttpError } from '../utils/http-error.js';
 import type { CreateOrderInput, UpdateOrderStatusInput } from '../validators/order.validator.js';
 import type { AppRole } from '../generated/prisma/enums.js';
+import type { AdminOrderListQuery } from '../validators/admin-order.validator.js';
 
 const orderInclude = {
   items: { orderBy: { createdAt: 'asc' as const } },
@@ -35,15 +36,8 @@ function fromDecimal(value: Prisma.Decimal): number {
   return Number(value.toString());
 }
 
-export async function listOrders(userId: string, roles: AppRole[]) {
-  const where: Prisma.OrderWhereInput = roles.includes('ADMIN')
-    ? {}
-    : {
-        OR: [
-          ...(roles.includes('BUYER') ? [{ buyerId: userId }] : []),
-          ...(roles.includes('FARMER') ? [{ farmer: { userId } }] : []),
-        ],
-      };
+export async function listOrders(userId: string) {
+  const where: Prisma.OrderWhereInput = { buyerId: userId };
   const orders = await prisma.order.findMany({
     where,
     include: orderInclude,
@@ -52,11 +46,67 @@ export async function listOrders(userId: string, roles: AppRole[]) {
   return orders.map(toPublicOrder);
 }
 
-export async function getOrder(userId: string, roles: AppRole[], id: string) {
+export async function listIncomingOrders(farmerProfileId: string) {
+  const orders = await prisma.order.findMany({
+    where: { farmerId: farmerProfileId },
+    include: orderInclude,
+    orderBy: { createdAt: 'desc' },
+  });
+  return orders.map(toPublicOrder);
+}
+
+export async function listAdminOrders(query: AdminOrderListQuery) {
+  const search = query.search?.trim();
+  const where: Prisma.OrderWhereInput = {
+    ...(query.status ? { status: query.status } : {}),
+    ...(search
+      ? {
+          OR: [
+            ...(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(search)
+              ? [{ id: search }]
+              : []),
+            { orderNumber: { contains: search, mode: 'insensitive' as const } },
+            { buyer: { fullName: { contains: search, mode: 'insensitive' as const } } },
+            { farmer: { shopName: { contains: search, mode: 'insensitive' as const } } },
+          ],
+        }
+      : {}),
+    ...(query.dateFrom || query.dateTo
+      ? {
+          createdAt: {
+            ...(query.dateFrom ? { gte: new Date(`${query.dateFrom}T00:00:00.000Z`) } : {}),
+            ...(query.dateTo ? { lte: new Date(`${query.dateTo}T23:59:59.999Z`) } : {}),
+          },
+        }
+      : {}),
+  } satisfies Prisma.OrderWhereInput;
+
+  const [items, total] = await prisma.$transaction([
+    prisma.order.findMany({
+      where,
+      include: orderInclude,
+      orderBy: { createdAt: 'desc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    }),
+    prisma.order.count({ where }),
+  ]);
+
+  return {
+    items: items.map(toPublicOrder),
+    pagination: {
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+      totalPages: Math.ceil(total / query.pageSize),
+    },
+  };
+}
+
+export async function getOrder(userId: string, id: string) {
   const order = await prisma.order.findUnique({ where: { id }, include: orderInclude });
   if (!order) throw new HttpError(404, 'Order not found');
-  if (roles.includes('ADMIN') || order.buyerId === userId || order.farmer.userId === userId)
-    return toPublicOrder(order);
+  if (order.buyerId === userId) return toPublicOrder(order);
   throw new HttpError(404, 'Order not found');
 }
 
@@ -75,32 +125,34 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       select: { id: true, farmerId: true, name: true, price: true, stock: true },
     });
     if (products.length !== requested.size) throw new HttpError(409, 'One or more products are unavailable');
-    const farmerId = products[0]?.farmerId;
-    if (!farmerId || products.some((product) => product.farmerId !== farmerId)) {
-      throw new HttpError(400, 'An order can contain products from one farmer only');
+    const productsByFarmer = new Map<string, typeof products>();
+    for (const product of products) {
+      const group = productsByFarmer.get(product.farmerId) ?? [];
+      group.push(product);
+      productsByFarmer.set(product.farmerId, group);
     }
 
-    let subtotalCents = 0;
-    const orderItems: {
+    const orderItemsByFarmer = new Map<string, {
       productId: string;
       productName: string;
       unitPrice: string;
       quantity: number;
       subtotal: string;
-    }[] = [];
+    }[]>();
     for (const product of products) {
       const quantity = requested.get(product.id)!;
       if (product.stock < quantity) throw new HttpError(409, 'One or more products do not have enough stock');
       const unitPriceCents = Math.round(fromDecimal(product.price) * 100);
       const lineCents = unitPriceCents * quantity;
-      subtotalCents += lineCents;
-      orderItems.push({
+      const farmerItems = orderItemsByFarmer.get(product.farmerId) ?? [];
+      farmerItems.push({
         productId: product.id,
         productName: product.name,
         unitPrice: toAmount(unitPriceCents),
         quantity,
         subtotal: toAmount(lineCents),
       });
+      orderItemsByFarmer.set(product.farmerId, farmerItems);
     }
 
     for (const item of input.items) {
@@ -115,39 +167,48 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       });
     }
 
-    const shippingCents = Math.round(input.shippingFee * 100);
-    const totalCents = subtotalCents + shippingCents;
-    const order = await transaction.order.create({
-      data: {
-        orderNumber: `LFM-${randomUUID().replaceAll('-', '').slice(0, 20).toUpperCase()}`,
-        buyerId: userId,
-        farmerId,
-        subtotal: toAmount(subtotalCents),
-        shippingFee: toAmount(shippingCents),
-        totalAmount: toAmount(totalCents),
-        recipientName: address.recipientName,
-        recipientPhone: address.phone,
-        addressLine: address.addressLine,
-        subDistrict: address.subDistrict,
-        district: address.district,
-        province: address.province,
-        postalCode: address.postalCode,
-        note: input.note,
-        items: { create: orderItems },
-      },
-      include: orderInclude,
-    });
-    await transaction.payment.create({
-      data: {
-        orderId: order.id,
-        method: input.paymentMethod,
-        status: PaymentStatus.PENDING,
-        amount: toAmount(totalCents),
-      },
-    });
-    const created = await transaction.order.findUnique({ where: { id: order.id }, include: orderInclude });
-    if (!created) throw new HttpError(500, 'Order could not be loaded after creation');
-    return toPublicOrder(created);
+    // Demo shipping is set by the server per shop; ignore any client-supplied fee.
+    const shippingCentsPerShop = 4_000;
+    const createdOrders = [];
+    for (const [farmerId, farmerProducts] of productsByFarmer) {
+      const subtotalCents = farmerProducts.reduce((total, product) => {
+        const quantity = requested.get(product.id)!;
+        return total + Math.round(fromDecimal(product.price) * 100) * quantity;
+      }, 0);
+      const totalCents = subtotalCents + shippingCentsPerShop;
+      const order = await transaction.order.create({
+        data: {
+          orderNumber: `LFM-${randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`,
+          buyerId: userId,
+          farmerId,
+          subtotal: toAmount(subtotalCents),
+          shippingFee: toAmount(shippingCentsPerShop),
+          totalAmount: toAmount(totalCents),
+          recipientName: address.recipientName,
+          recipientPhone: address.phone,
+          addressLine: address.addressLine,
+          subDistrict: address.subDistrict,
+          district: address.district,
+          province: address.province,
+          postalCode: address.postalCode,
+          note: input.note,
+          items: { create: orderItemsByFarmer.get(farmerId) ?? [] },
+        },
+        include: orderInclude,
+      });
+      await transaction.payment.create({
+        data: {
+          orderId: order.id,
+          method: input.paymentMethod,
+          status: PaymentStatus.PENDING,
+          amount: toAmount(totalCents),
+        },
+      });
+      const created = await transaction.order.findUnique({ where: { id: order.id }, include: orderInclude });
+      if (!created) throw new HttpError(500, 'Order could not be loaded after creation');
+      createdOrders.push(toPublicOrder(created));
+    }
+    return createdOrders;
   });
 }
 

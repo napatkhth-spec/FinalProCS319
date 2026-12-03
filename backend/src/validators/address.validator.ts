@@ -7,7 +7,7 @@ const addressFields = {
   subDistrict: z.string().trim().min(1).max(120),
   district: z.string().trim().min(1).max(120),
   province: z.string().trim().min(1).max(120),
-  postalCode: z.string().trim().min(3).max(12),
+  postalCode: z.string().trim().regex(/^\d{5}$/, 'Postal code must contain exactly 5 digits'),
   isDefault: z.boolean().optional(),
 };
 

@@ -759,6 +759,36 @@ test('approved farmers cannot upload images to products they do not own', async 
   );
 });
 
+test('product archive and permanent-delete endpoints require Farmer authorization and product ownership', async () => {
+  const productId = randomUUID();
+  assert.equal((await request(`/api/products/${productId}`, { method: 'DELETE' })).status, 401);
+  assert.equal((await request(`/api/products/${productId}/archive`, { method: 'PATCH' })).status, 401);
+
+  const password = randomBytes(24).toString('base64url');
+  const buyer = await seedUser([AppRole.BUYER], { passwordHash: await hashPassword(password) });
+  const buyerLogin = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: buyer.email, password },
+  });
+  const buyerToken = ((await buyerLogin.json()) as any).data.accessToken;
+  assert.equal((await request(`/api/products/${productId}`, { method: 'DELETE', accessToken: buyerToken })).status, 403);
+  assert.equal((await request(`/api/products/${productId}/archive`, { method: 'PATCH', accessToken: buyerToken })).status, 403);
+
+  const admin = await seedUser([AppRole.ADMIN], { passwordHash: await hashPassword(password) });
+  const adminLogin = await request('/api/auth/login', { method: 'POST', body: { email: admin.email, password } });
+  const adminToken = ((await adminLogin.json()) as any).data.accessToken;
+  assert.equal((await request(`/api/products/${productId}`, { method: 'DELETE', accessToken: adminToken })).status, 403);
+
+  const farmer = await seedUser([AppRole.BUYER, AppRole.FARMER], {
+    passwordHash: await hashPassword(password),
+    farmerProfile: { id: randomUUID(), shopName: 'Owned Test Farm', verificationStatus: FarmerVerificationStatus.APPROVED },
+  });
+  const farmerLogin = await request('/api/auth/login', { method: 'POST', body: { email: farmer.email, password } });
+  const farmerToken = ((await farmerLogin.json()) as any).data.accessToken;
+  assert.equal((await request(`/api/products/${productId}`, { method: 'DELETE', accessToken: farmerToken })).status, 404);
+  assert.equal((await request(`/api/products/${productId}/archive`, { method: 'PATCH', accessToken: farmerToken })).status, 404);
+});
+
 test('logout is cookie-free; cleared clients get 401 but stateless issued tokens remain valid until expiry', async () => {
   const password = randomBytes(24).toString('base64url');
   const user = await seedUser([AppRole.BUYER], { passwordHash: await hashPassword(password) });

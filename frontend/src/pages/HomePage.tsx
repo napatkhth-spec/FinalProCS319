@@ -87,7 +87,7 @@ export function HomePage() {
           {categories.isPending ? <p role="status" className="mt-6 text-sm text-muted">กำลังโหลดหมวดหมู่…</p> : categories.isError ? <p role="alert" className="mt-6 text-sm text-red-700">โหลดหมวดหมู่ไม่สำเร็จ</p> : categories.data.length === 0 ? <p className="mt-6 text-sm text-muted">ยังไม่มีหมวดหมู่สินค้า</p> : (
             <div className="mt-6 flex flex-wrap gap-3">
               {categories.data.slice(0, 10).map((category, index) => (
-                <Link key={category.id} to="/products" className={`inline-flex min-h-12 items-center gap-2 rounded-2xl border px-4 text-sm font-semibold transition hover:-translate-y-0.5 hover:shadow-card ${index % 3 === 1 ? 'border-harvest-100 bg-harvest-50 text-forest-900' : 'border-forest-100 bg-forest-50 text-forest-900'}`}>
+                <Link key={category.id} to={`/products?categoryId=${encodeURIComponent(category.id)}`} className={`inline-flex min-h-12 items-center gap-2 rounded-2xl border px-4 text-sm font-semibold transition hover:-translate-y-0.5 hover:shadow-card ${index % 3 === 1 ? 'border-harvest-100 bg-harvest-50 text-forest-900' : 'border-forest-100 bg-forest-50 text-forest-900'}`}>
                   <Leaf size={16} aria-hidden="true" />{category.name}<ArrowRight size={14} aria-hidden="true" className="text-forest-600" />
                 </Link>
               ))}

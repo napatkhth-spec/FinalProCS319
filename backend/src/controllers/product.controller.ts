@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import {
   createProduct,
   archiveProduct,
+  hardDeleteProduct,
   getProduct,
   listMyProducts,
   listProducts,
@@ -70,6 +71,14 @@ export const archiveProductHandler: RequestHandler = async (request, response) =
   response.json({
     success: true,
     data: await archiveProduct(request.appUser.id, parseId(request.params.id)),
+  });
+};
+
+export const hardDeleteProductHandler: RequestHandler = async (request, response) => {
+  if (!request.appUser) throw new HttpError(401, 'Authentication is required');
+  response.json({
+    success: true,
+    data: await hardDeleteProduct(request.appUser.id, parseId(request.params.id)),
   });
 };
 

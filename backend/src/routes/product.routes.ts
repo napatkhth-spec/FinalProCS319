@@ -5,6 +5,7 @@ import {
   deleteProductImageHandler,
   getProductHandler,
   getProductImageHandler,
+  hardDeleteProductHandler,
   listMyProductsHandler,
   listProductsHandler,
   setPrimaryProductImageHandler,
@@ -62,10 +63,19 @@ productRouter.patch(
   validateBody(updateProductSchema),
   updateProductHandler,
 );
+productRouter.patch(
+  '/:id/archive',
+  requireAccessToken,
+  requireRoles('FARMER'),
+  requireApprovedFarmer,
+  requireFarmerProductOwner,
+  archiveProductHandler,
+);
 productRouter.delete(
   '/:id',
   requireAccessToken,
   requireRoles('FARMER'),
   requireApprovedFarmer,
-  archiveProductHandler,
+  requireFarmerProductOwner,
+  hardDeleteProductHandler,
 );

@@ -61,7 +61,6 @@ export function RegisterPage() {
       <p className="page-heading__eyebrow">เริ่มต้นได้เลย</p>
       <h1 className="text-3xl font-extrabold tracking-tight text-forest-950">สมัครสมาชิก</h1>
       <p className="mt-2 text-sm leading-6 text-muted">บัญชีใหม่เริ่มต้นเป็นผู้ซื้อ และเปิดร้านเพิ่มได้ภายหลัง</p>
-      <p className="mt-4 rounded-xl bg-harvest-50 px-3 py-2 text-xs leading-5 text-amber-900">ระบบยืนยันอีเมลยังไม่เปิดใช้ บัญชีที่สร้างจะยังไม่ผ่านการยืนยัน</p>
       {isSubmitted ? (
         <div role="status" className="mt-6 rounded-2xl border border-forest-100 bg-forest-50 p-5 text-forest-900">
           <p className="font-semibold">{successMessage}</p>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
-import { Menu, ShoppingBasket, ShoppingCart, Sprout, X } from 'lucide-react';
+import { Menu, ShoppingBasket, ShoppingCart, Sprout, UserRound, X } from 'lucide-react';
 import { useCartStore } from '../stores/cart.store';
 import { useAuthStore } from '../stores/auth.store';
 import { logoutFromBackend } from '../features/auth/auth.service';
@@ -76,22 +76,32 @@ export function MainLayout() {
           </div>
 
           <div id="main-navigation-links" className={`${isMobileMenuOpen ? 'flex' : 'hidden'} order-3 w-full flex-col gap-1 border-t border-line pt-3 md:order-none md:flex md:w-auto md:flex-row md:items-center md:gap-1 md:border-0 md:pt-0`}>
+            <NavLink to="/" end onClick={closeMobileMenu} className={navClass}>หน้าแรก</NavLink>
             <NavLink to="/products" onClick={closeMobileMenu} className={navClass}>สินค้าเกษตร</NavLink>
             {user && (
               <>
-                <NavLink to="/farmer/dashboard" onClick={closeMobileMenu} className={navClass}>ร้านของฉัน</NavLink>
-                {user.roles.includes('BUYER') && <NavLink to="/orders" onClick={closeMobileMenu} className={navClass}>คำสั่งซื้อ</NavLink>}
-                {user.roles.includes('BUYER') && <NavLink to="/addresses" onClick={closeMobileMenu} className={navClass}>ที่อยู่</NavLink>}
+                {(user.roles.includes('FARMER') || user.roles.includes('BUYER')) && <NavLink to="/farmer/dashboard" onClick={closeMobileMenu} className={navClass}>{user.roles.includes('FARMER') ? 'ร้านของฉัน' : 'เปิดร้านค้า'}</NavLink>}
+                {(user.roles.includes('BUYER') || user.roles.includes('FARMER') || user.roles.includes('ADMIN')) && <NavLink to="/orders" onClick={closeMobileMenu} className={navClass}>ประวัติคำสั่งซื้อ</NavLink>}
+                {user.roles.includes('FARMER') && <NavLink to="/farmer/orders" onClick={closeMobileMenu} className={navClass}>คำสั่งซื้อจากลูกค้า</NavLink>}
                 {user.roles.includes('ADMIN') && <NavLink to="/admin" onClick={closeMobileMenu} className={navClass}>ผู้ดูแลระบบ</NavLink>}
-                <span className="mt-1 border-t border-line px-3 pt-3 text-sm text-muted md:mt-0 md:border-0 md:px-2 md:pt-0">ยินดีต้อนรับ {user.name}</span>
                 <Link to="/cart" aria-label={`ตะกร้าสินค้า มี ${count} ชิ้น`} onClick={closeMobileMenu} className="relative inline-flex min-h-11 items-center justify-start gap-2 rounded-xl px-3 text-sm font-semibold text-forest-900 transition hover:bg-forest-50 focus-visible:outline-forest-700 md:ml-1 md:justify-center md:px-2">
                   <ShoppingCart size={19} aria-hidden="true" />
                   <span className="text-xs font-bold tabular-nums"><span className="md:hidden">ตะกร้า · </span>{count}</span>
                   {count > 0 && <span className="absolute left-6 top-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white md:left-6" />}
                 </Link>
-                <button type="button" disabled={isSigningOut} onClick={isMobileMenuOpen ? handleMobileSignOut : handleSignOut} className="min-h-11 rounded-xl px-3 py-2 text-left text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-60 md:text-center">
-                  {isSigningOut ? 'กำลังออกจากระบบ…' : 'ออกจากระบบ'}
-                </button>
+                <details className="group relative md:ml-1">
+                  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-forest-900 transition hover:bg-forest-50 focus-visible:outline-2 focus-visible:outline-forest-700 [&::-webkit-details-marker]:hidden">
+                    <UserRound size={17} aria-hidden="true" />
+                    <span className="max-w-32 truncate">{user.name}</span>
+                  </summary>
+                  <div className="mt-1 grid gap-1 rounded-xl border border-line bg-white p-2 shadow-card md:absolute md:right-0 md:top-full md:mt-2 md:min-w-52">
+                    <p className="px-3 py-2 text-xs text-muted">บัญชีผู้ใช้</p>
+                    {user.roles.includes('BUYER') && <Link to="/addresses" onClick={closeMobileMenu} className="min-h-10 rounded-lg px-3 py-2 text-sm hover:bg-forest-50">ที่อยู่จัดส่ง</Link>}
+                    <button type="button" disabled={isSigningOut} onClick={handleMobileSignOut} className="min-h-10 rounded-lg px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-60">
+                      {isSigningOut ? 'กำลังออกจากระบบ…' : 'ออกจากระบบ'}
+                    </button>
+                  </div>
+                </details>
               </>
             )}
             {!user && isInitialized && (

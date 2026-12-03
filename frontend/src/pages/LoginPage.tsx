@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { loginWithEmail } from '../features/auth/auth.service';
 import { useAuthStore } from '../stores/auth.store';
 import { queryClient } from '../lib/query-client';
@@ -9,7 +9,6 @@ import { FieldError } from '../components/FieldError';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const location = useLocation();
   const setSession = useAuthStore((state) => state.setSession);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,8 +28,7 @@ export function LoginPage() {
       const session = await loginWithEmail(email, password);
       queryClient.clear();
       setSession(session.user, session.accessToken);
-      const destination = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      navigate(destination || '/', { replace: true });
+      navigate('/', { replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'เข้าสู่ระบบไม่สำเร็จ');
     } finally {
@@ -57,7 +55,6 @@ export function LoginPage() {
           <p className="page-heading__eyebrow">ยินดีต้อนรับกลับ</p>
           <h1 className="text-3xl font-extrabold tracking-tight text-forest-950">เข้าสู่ระบบ</h1>
           <p className="mt-2 text-sm leading-6 text-muted">ใช้บัญชีของคุณเพื่อไปต่อใน Local Farmer Market</p>
-          <p className="mt-4 rounded-xl bg-harvest-50 px-3 py-2 text-xs leading-5 text-amber-900">บัญชีในช่วงเริ่มต้นยังไม่มีการยืนยันอีเมล</p>
           <form noValidate className="mt-6 space-y-4" onSubmit={handleSubmit}>
             <label className="block text-sm font-semibold text-stone-700">
               อีเมล

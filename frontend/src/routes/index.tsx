@@ -15,6 +15,7 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { AddressesPage } from '../pages/AddressesPage';
 import { AdminCategoriesPage } from '../pages/AdminCategoriesPage';
 import { AdminFarmerApprovalsPage } from '../pages/AdminFarmerApprovalsPage';
+import { AdminOrdersPage } from '../pages/AdminOrdersPage';
 import { ProtectedRoute } from './ProtectedRoute';
 
 export const router = createBrowserRouter([
@@ -31,13 +32,20 @@ export const router = createBrowserRouter([
         element: <ProtectedRoute roles={['BUYER']} />,
         children: [
           { path: '/cart', element: <CartPage /> },
-          { path: '/orders', element: <OrdersPage /> },
           { path: '/addresses', element: <AddressesPage /> },
         ],
       },
       {
+        element: <ProtectedRoute roles={['BUYER', 'FARMER', 'ADMIN']} />,
+        children: [{ path: '/orders', element: <OrdersPage /> }],
+      },
+      {
         element: <ProtectedRoute />,
         children: [{ path: '/farmer/dashboard', element: <FarmerDashboardPage /> }],
+      },
+      {
+        element: <ProtectedRoute roles={['FARMER']} />,
+        children: [{ path: '/farmer/orders', element: <OrdersPage mode="incoming" /> }],
       },
     ],
   },
@@ -48,6 +56,7 @@ export const router = createBrowserRouter([
         element: <AdminLayout />,
         children: [
           { path: '/admin', element: <AdminDashboardPage /> },
+          { path: '/admin/orders', element: <AdminOrdersPage /> },
           { path: '/admin/categories', element: <AdminCategoriesPage /> },
           { path: '/admin/farmer-approvals', element: <AdminFarmerApprovalsPage /> },
         ],

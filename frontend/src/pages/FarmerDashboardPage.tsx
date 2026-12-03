@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { isAxiosError } from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { openShop } from '../features/auth/auth.service';
 import { listCategories } from '../features/categories/category.service';
@@ -6,6 +7,7 @@ import { getMyFarmerProfile, updateMyFarmerProfile } from '../features/farmers/f
 import {
   archiveProduct,
   createProduct,
+  deleteProduct,
   deleteProductImage,
   listMyProducts,
   productImageUrl,
@@ -14,6 +16,7 @@ import {
   uploadProductImages,
   type ProductInput,
 } from '../features/products/product.service';
+import { getProductMenuActions, getProductMenuActionLabel } from '../features/products/product-menu-actions';
 import { useAuthStore } from '../stores/auth.store';
 import type { FarmerProfile, Product } from '../types';
 import { THAI_PROVINCES } from '../constants/thai-provinces';
@@ -24,7 +27,7 @@ import { useNotificationStore } from '../stores/notification.store';
 import { PageHeader } from '../components/PageHeader';
 import { FieldError } from '../components/FieldError';
 import { useInlineValidation } from '../hooks/useInlineValidation';
-import { Trash2 } from 'lucide-react';
+import { Archive, MoreVertical, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
 const blankProduct: ProductInput = {
   categoryId: '',
@@ -51,14 +54,15 @@ export function FarmerDashboardPage() {
   const accessToken = useAuthStore((state) => state.accessToken);
   const setSession = useAuthStore((state) => state.setSession);
   const isFarmer = user?.roles.includes('FARMER') ?? false;
+  const farmerProfileId = user?.farmerProfile?.id;
   const profileQuery = useQuery({
-    queryKey: ['farmer-profile'],
+    queryKey: ['farmer-profile', user?.id],
     queryFn: getMyFarmerProfile,
     enabled: isFarmer,
   });
   const productsQuery = useQuery({
-    queryKey: ['my-products'],
-    queryFn: async () => (await listMyProducts()).filter((product) => product.status !== 'INACTIVE'),
+    queryKey: ['my-products', farmerProfileId],
+    queryFn: listMyProducts,
     enabled: isFarmer,
   });
   const categoriesQuery = useQuery({ queryKey: ['categories'], queryFn: listCategories });
@@ -84,13 +88,32 @@ export function FarmerDashboardPage() {
   const nationalIdInputRef = useRef<HTMLInputElement>(null);
   const productFormRef = useRef<HTMLDetailsElement>(null);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [productToArchive, setProductToArchive] = useState<Product | null>(null);
+  const [openProductMenuId, setOpenProductMenuId] = useState<string | null>(null);
+  const productMenuRef = useRef<HTMLDivElement>(null);
+  const [showArchivedProducts, setShowArchivedProducts] = useState(false);
   useEffect(() => {
     pendingImagesRef.current = pendingImages;
   }, [pendingImages]);
+  useEffect(() => {
+    if (!openProductMenuId) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!productMenuRef.current?.contains(event.target as Node)) setOpenProductMenuId(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenProductMenuId(null);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [openProductMenuId]);
   useEffect(() => () => pendingImagesRef.current.forEach(({ preview }) => URL.revokeObjectURL(preview)), []);
   const refresh = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['my-products'] }),
+      queryClient.invalidateQueries({ queryKey: ['my-products', farmerProfileId] }),
       queryClient.invalidateQueries({ queryKey: ['products'] }),
     ]);
   };
@@ -100,7 +123,7 @@ export function FarmerDashboardPage() {
       validation.clearValidation();
       if (user && accessToken)
         setSession({ ...user, roles: result.roles, farmerProfile: result.farmerProfile }, accessToken);
-      await queryClient.invalidateQueries({ queryKey: ['farmer-profile'] });
+      await queryClient.invalidateQueries({ queryKey: ['farmer-profile', user?.id] });
       useNotificationStore.getState().notify('success', 'ส่งคำขอเปิดร้านแล้ว', 'ระบบได้รับข้อมูลร้านของคุณแล้ว');
     },
     onError: () => {
@@ -120,7 +143,7 @@ export function FarmerDashboardPage() {
       }),
     onSuccess: async () => {
       validation.clearValidation();
-      await queryClient.invalidateQueries({ queryKey: ['farmer-profile'] });
+      await queryClient.invalidateQueries({ queryKey: ['farmer-profile', user?.id] });
       useNotificationStore.getState().notify('success', 'บันทึกข้อมูลร้านแล้ว', 'ข้อมูลร้านได้รับการอัปเดต');
     },
     onError: () => {
@@ -167,26 +190,56 @@ export function FarmerDashboardPage() {
         .notify('error', 'บันทึกสินค้าไม่สำเร็จ', 'ไม่สามารถบันทึกสินค้าและรูปภาพได้ กรุณาลองอีกครั้ง');
     },
   });
-  const deleteProductMutation = useMutation({
+  const archiveProductMutation = useMutation({
     mutationFn: archiveProduct,
-    onSuccess: async (_result, deletedProductId) => {
-      setProductToDelete(null);
-      queryClient.setQueryData<Product[]>(['my-products'], (current) =>
-        current?.filter((product) => product.id !== deletedProductId),
+    onSuccess: async (_result, archivedProductId) => {
+      setProductToArchive(null);
+      queryClient.setQueryData<Product[]>(['my-products', farmerProfileId], (current) =>
+        current?.map((product) => product.id === archivedProductId ? { ...product, status: 'INACTIVE' } : product),
       );
       await refresh();
       useNotificationStore
         .getState()
-        .notify('success', 'นำสินค้าออกจากหน้าร้านแล้ว', 'สินค้าไม่แสดงให้ผู้ซื้อเห็น และประวัติคำสั่งซื้อยังคงอยู่');
+        .notify('success', 'เก็บสินค้าเข้าคลังแล้ว', 'ซ่อนสินค้าจากหน้าร้านแล้ว และสามารถนำกลับมาขายได้');
     },
     onError: () => {
       useNotificationStore
         .getState()
-        .notify('error', 'ลบสินค้าไม่สำเร็จ', 'ไม่สามารถนำสินค้าออกจากหน้าร้านได้ กรุณาลองอีกครั้ง');
+        .notify('error', 'เก็บสินค้าเข้าคลังไม่สำเร็จ', 'ไม่สามารถเปลี่ยนสถานะสินค้าได้ กรุณาลองอีกครั้ง');
+    },
+  });
+  const deleteProductMutation = useMutation({
+    mutationFn: deleteProduct,
+    onSuccess: async (_result, deletedProductId) => {
+      setProductToDelete(null);
+      queryClient.setQueryData<Product[]>(['my-products', farmerProfileId], (current) =>
+        current?.filter((product) => product.id !== deletedProductId),
+      );
+      await refresh();
+      useNotificationStore.getState().notify('success', 'ลบสินค้าถาวรแล้ว', 'นำสินค้าและรูปภาพออกจากระบบเรียบร้อย');
+    },
+    onError: (error) => {
+      const response = isAxiosError<{ code?: string; message?: string }>(error) ? error.response?.data : undefined;
+      const safeDeleteCodes = new Set(['PRODUCT_HAS_HISTORY', 'PRODUCT_IN_CART', 'PRODUCT_CHANGED']);
+      const message = response?.code && safeDeleteCodes.has(response.code) && response.message
+        ? response.message
+        : 'ไม่สามารถลบสินค้าได้ กรุณาลองอีกครั้ง';
+      useNotificationStore.getState().notify('error', 'ลบสินค้าไม่สำเร็จ', message);
     },
     onSettled: () => {
       deleteProductSubmittingRef.current = false;
     },
+  });
+  const restoreProductMutation = useMutation({
+    mutationFn: (id: string) => updateProduct(id, { status: 'ACTIVE' }),
+    onSuccess: async (updatedProduct) => {
+      queryClient.setQueryData<Product[]>(['my-products', farmerProfileId], (current) =>
+        current?.map((product) => product.id === updatedProduct.id ? updatedProduct : product),
+      );
+      await refresh();
+      useNotificationStore.getState().notify('success', 'นำสินค้ากลับมาขายแล้ว', 'สินค้าแสดงบนหน้าร้านอีกครั้ง');
+    },
+    onError: () => useNotificationStore.getState().notify('error', 'กู้คืนสินค้าไม่สำเร็จ', 'กรุณาลองอีกครั้ง'),
   });
   const primaryImageMutation = useMutation({
     mutationFn: ({ productId, imageId }: { productId: string; imageId: string }) =>
@@ -216,6 +269,9 @@ export function FarmerDashboardPage() {
     },
   });
   const editingProduct = productsQuery.data?.find((product) => product.id === editingProductId);
+  const displayedProducts = (productsQuery.data ?? []).filter((product) =>
+    showArchivedProducts ? product.status === 'INACTIVE' : product.status !== 'INACTIVE',
+  );
 
   function editProduct(product: Product) {
     validation.clearValidation();
@@ -261,6 +317,10 @@ export function FarmerDashboardPage() {
     if (!productToDelete || deleteProductSubmittingRef.current || deleteProductMutation.isPending) return;
     deleteProductSubmittingRef.current = true;
     deleteProductMutation.mutate(productToDelete.id);
+  }
+  function confirmProductArchive() {
+    if (!productToArchive || archiveProductMutation.isPending) return;
+    archiveProductMutation.mutate(productToArchive.id);
   }
   function submitShopApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -424,7 +484,7 @@ export function FarmerDashboardPage() {
                 <div>
                   <p className="text-xs font-bold uppercase tracking-[0.12em] text-forest-700">หน้าร้านของคุณ</p>
                   <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-forest-950">{profileQuery.data.shopName}</h2>
-                  <p className="mt-1 text-sm text-muted">{profileQuery.data.province || 'ยังไม่ได้ระบุจังหวัด'} · {productsQuery.data?.length ?? '—'} สินค้า</p>
+                  <p className="mt-1 text-sm text-muted">{profileQuery.data.province || 'ยังไม่ได้ระบุจังหวัด'} · {productsQuery.data?.filter((product) => product.status !== 'INACTIVE').length ?? '—'} สินค้าที่แสดง</p>
                 </div>
                 <StatusBadge kind="farmer" status={profileQuery.data.verificationStatus} />
               </div>
@@ -464,9 +524,12 @@ export function FarmerDashboardPage() {
                   <h2 className="text-2xl font-extrabold tracking-tight text-forest-950">สินค้าในร้าน</h2>
                   <p className="mt-1 text-sm text-muted">รายการสินค้าและสต็อกในร้าน</p>
                 </div>
-                <button type="button" onClick={startNewProduct} className="button-primary">
-                  เพิ่มสินค้า
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setShowArchivedProducts((value) => !value)} className="button-secondary">
+                    {showArchivedProducts ? 'กลับไปสินค้าที่แสดง' : 'ดูสินค้าเก็บเข้าคลัง'}
+                  </button>
+                  {!showArchivedProducts && <button type="button" onClick={startNewProduct} className="button-primary">เพิ่มสินค้า</button>}
+                </div>
               </div>
               <details ref={productFormRef} className="rounded-2xl border border-line bg-white px-4 shadow-card">
                 <summary className="min-h-10 cursor-pointer py-2 font-semibold text-green-900">{editingProductId ? 'แก้ไขสินค้า' : 'เพิ่มสินค้าใหม่'}</summary>
@@ -715,11 +778,11 @@ export function FarmerDashboardPage() {
                     {productsQuery.isFetching ? 'กำลังโหลด…' : 'ลองอีกครั้ง'}
                   </button>
                 </div>
-              ) : productsQuery.data.length === 0 ? (
-                <p className="mt-5 text-stone-600">ยังไม่มีสินค้า</p>
+              ) : displayedProducts.length === 0 ? (
+                <p className="mt-5 text-stone-600">{showArchivedProducts ? 'ยังไม่มีสินค้าที่เก็บเข้าคลัง' : 'ยังไม่มีสินค้าในหน้าร้าน'}</p>
               ) : (
                 <div className="mt-5 space-y-3">
-                  {productsQuery.data.map((product) => (
+                  {displayedProducts.map((product) => (
                     <article key={product.id} className="surface flex flex-wrap items-center gap-4 p-3 sm:p-4">
                       {(() => {
                         const image = product.images?.find((item) => item.isPrimary) ?? product.images?.[0];
@@ -732,22 +795,36 @@ export function FarmerDashboardPage() {
                         </p>
                         <p className="mt-1 text-xs text-muted">คงเหลือ {product.stock} {product.unit}{product.sku ? ` · SKU ${product.sku}` : ''}</p>
                       </div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="relative ml-auto" ref={openProductMenuId === product.id ? productMenuRef : null}>
                         <button
-                          onClick={() => editProduct(product)}
-                          className="button-secondary min-h-10 px-3 text-sm"
+                          type="button"
+                          aria-label={`เมนูจัดการสินค้า ${product.name}`}
+                          aria-haspopup="menu"
+                          aria-expanded={openProductMenuId === product.id}
+                          disabled={deleteProductMutation.isPending || archiveProductMutation.isPending || restoreProductMutation.isPending}
+                          onClick={() => setOpenProductMenuId((current) => current === product.id ? null : product.id)}
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line text-stone-700 transition hover:bg-forest-50 hover:text-forest-900 focus-visible:outline-2 focus-visible:outline-forest-700 disabled:opacity-50"
                         >
-                          แก้ไข
+                          <MoreVertical size={20} aria-hidden="true" />
                         </button>
-                        {product.status !== 'INACTIVE' && (
-                          <button
-                            disabled={deleteProductMutation.isPending}
-                            onClick={() => setProductToDelete(product)}
-                            className="button-danger min-h-10 gap-2 px-3 text-sm"
-                          >
-                            <Trash2 size={16} aria-hidden="true" />
-                            ลบสินค้า
-                          </button>
+                        {openProductMenuId === product.id && (
+                          <div role="menu" aria-label={`จัดการ ${product.name}`} className="absolute right-0 top-full z-20 mt-1 grid w-52 gap-1 rounded-xl border border-line bg-white p-2 shadow-xl">
+                            <button type="button" role="menuitem" onClick={() => { setOpenProductMenuId(null); editProduct(product); }} className="flex min-h-10 items-center gap-2 rounded-lg px-3 text-left text-sm text-stone-800 hover:bg-forest-50 focus-visible:outline-2 focus-visible:outline-forest-700">
+                              <Pencil size={16} aria-hidden="true" />{getProductMenuActionLabel('edit')}
+                            </button>
+                            {getProductMenuActions(product.status).includes('restore') ? (
+                              <button type="button" role="menuitem" disabled={restoreProductMutation.isPending} onClick={() => { setOpenProductMenuId(null); restoreProductMutation.mutate(product.id); }} className="flex min-h-10 items-center gap-2 rounded-lg px-3 text-left text-sm text-forest-800 hover:bg-forest-50 focus-visible:outline-2 focus-visible:outline-forest-700 disabled:opacity-50">
+                                <RotateCcw size={16} aria-hidden="true" />{getProductMenuActionLabel('restore')}
+                              </button>
+                            ) : (
+                              <button type="button" role="menuitem" onClick={() => { setOpenProductMenuId(null); setProductToArchive(product); }} className="flex min-h-10 items-center gap-2 rounded-lg px-3 text-left text-sm text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-forest-700">
+                                <Archive size={16} aria-hidden="true" />{getProductMenuActionLabel('archive')}
+                              </button>
+                            )}
+                            <button type="button" role="menuitem" onClick={() => { setOpenProductMenuId(null); setProductToDelete(product); }} className="flex min-h-10 items-center gap-2 rounded-lg px-3 text-left text-sm text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700">
+                              <Trash2 size={16} aria-hidden="true" />{getProductMenuActionLabel('delete')}
+                            </button>
+                          </div>
                         )}
                       </div>
                     </article>
@@ -774,12 +851,23 @@ export function FarmerDashboardPage() {
           }
         />
       )}
+      {productToArchive && (
+        <ConfirmationModal
+          title="เก็บสินค้าเข้าคลัง"
+          description={`ต้องการเก็บ “${productToArchive.name}” เข้าคลังหรือไม่? สินค้าจะถูกซ่อนจากหน้าร้าน แต่ข้อมูลและรูปภาพจะยังคงอยู่ และสามารถนำกลับมาขายได้`}
+          confirmLabel="เก็บเข้าคลัง"
+          pendingLabel="กำลังเก็บเข้าคลัง…"
+          isPending={archiveProductMutation.isPending}
+          onCancel={() => setProductToArchive(null)}
+          onConfirm={confirmProductArchive}
+        />
+      )}
       {productToDelete && (
         <ConfirmationModal
-          title="ยืนยันลบสินค้า"
-          description="คุณแน่ใจหรือไม่ว่าต้องการลบสินค้านี้?"
-          confirmLabel="ยืนยันลบสินค้า"
-          pendingLabel="กำลังลบสินค้า…"
+          title="ยืนยันลบสินค้าถาวร"
+          description={`คุณแน่ใจหรือไม่ว่าต้องการลบ “${productToDelete.name}” ออกจากระบบถาวร? การดำเนินการนี้ไม่สามารถย้อนกลับได้`}
+          confirmLabel="ยืนยันลบถาวร"
+          pendingLabel="กำลังลบถาวร…"
           isPending={deleteProductMutation.isPending}
           onCancel={() => setProductToDelete(null)}
           onConfirm={confirmProductDelete}
@@ -837,7 +925,7 @@ export function FarmerDashboardPage() {
               </div>
             </div>
             <p className="mt-4 border-t border-line pt-3 text-xs leading-5 text-stone-600">
-              การยืนยันจะนำสินค้าออกจากหน้าร้านและเก็บสถานะเป็นไม่ใช้งาน โดยไม่ลบประวัติคำสั่งซื้อ
+              การลบถาวรทำได้เฉพาะสินค้าที่ไม่มี Order, Review หรือ Cart อ้างอิง ระบบจะลบเฉพาะรูปภาพของสินค้านี้ หากมีข้อมูลอ้างอิง ระบบจะปฏิเสธและแนะนำให้เก็บเข้าคลังแทน
             </p>
           </div>
         </ConfirmationModal>
