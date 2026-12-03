@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router';
 import { MainLayout } from '../layouts/MainLayout';
 import { AdminLayout } from '../layouts/AdminLayout';
+import { AppLayout } from '../layouts/AppLayout';
 import { HomePage } from '../pages/HomePage';
 import { ProductsPage } from '../pages/ProductsPage';
 import { StorefrontPage } from '../pages/StorefrontPage';
@@ -20,48 +21,53 @@ import { ProtectedRoute } from './ProtectedRoute';
 
 export const router = createBrowserRouter([
   {
-    element: <MainLayout />,
+    element: <AppLayout />,
     children: [
-      { path: '/', element: <HomePage /> },
-      { path: '/products', element: <ProductsPage /> },
-      { path: '/products/:productId', element: <ProductDetailPage /> },
-      { path: '/stores/:farmerId', element: <StorefrontPage /> },
-      { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> },
       {
-        element: <ProtectedRoute roles={['BUYER']} />,
+        element: <MainLayout />,
         children: [
-          { path: '/cart', element: <CartPage /> },
-          { path: '/addresses', element: <AddressesPage /> },
+          { path: '/', element: <HomePage /> },
+          { path: '/products', element: <ProductsPage /> },
+          { path: '/products/:productId', element: <ProductDetailPage /> },
+          { path: '/stores/:farmerId', element: <StorefrontPage /> },
+          { path: '/login', element: <LoginPage /> },
+          { path: '/register', element: <RegisterPage /> },
+          {
+            element: <ProtectedRoute roles={['BUYER']} />,
+            children: [
+              { path: '/cart', element: <CartPage /> },
+              { path: '/addresses', element: <AddressesPage /> },
+            ],
+          },
+          {
+            element: <ProtectedRoute roles={['BUYER', 'FARMER', 'ADMIN']} />,
+            children: [{ path: '/orders', element: <OrdersPage /> }],
+          },
+          {
+            element: <ProtectedRoute />,
+            children: [{ path: '/farmer/dashboard', element: <FarmerDashboardPage /> }],
+          },
+          {
+            element: <ProtectedRoute roles={['FARMER']} />,
+            children: [{ path: '/farmer/orders', element: <OrdersPage mode="incoming" /> }],
+          },
         ],
       },
       {
-        element: <ProtectedRoute roles={['BUYER', 'FARMER', 'ADMIN']} />,
-        children: [{ path: '/orders', element: <OrdersPage /> }],
-      },
-      {
-        element: <ProtectedRoute />,
-        children: [{ path: '/farmer/dashboard', element: <FarmerDashboardPage /> }],
-      },
-      {
-        element: <ProtectedRoute roles={['FARMER']} />,
-        children: [{ path: '/farmer/orders', element: <OrdersPage mode="incoming" /> }],
-      },
-    ],
-  },
-  {
-    element: <ProtectedRoute roles={['ADMIN']} />,
-    children: [
-      {
-        element: <AdminLayout />,
+        element: <ProtectedRoute roles={['ADMIN']} />,
         children: [
-          { path: '/admin', element: <AdminDashboardPage /> },
-          { path: '/admin/orders', element: <AdminOrdersPage /> },
-          { path: '/admin/categories', element: <AdminCategoriesPage /> },
-          { path: '/admin/farmer-approvals', element: <AdminFarmerApprovalsPage /> },
+          {
+            element: <AdminLayout />,
+            children: [
+              { path: '/admin', element: <AdminDashboardPage /> },
+              { path: '/admin/orders', element: <AdminOrdersPage /> },
+              { path: '/admin/categories', element: <AdminCategoriesPage /> },
+              { path: '/admin/farmer-approvals', element: <AdminFarmerApprovalsPage /> },
+            ],
+          },
         ],
       },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
-  { path: '*', element: <NotFoundPage /> },
 ]);

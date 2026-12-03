@@ -16,7 +16,7 @@ export function AdminLayout() {
     `flex min-h-12 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${isActive ? 'bg-forest-50 text-forest-900' : 'text-stone-600 hover:bg-stone-50 hover:text-forest-900'}`;
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="flex flex-1 flex-col bg-canvas">
       <header className="border-b border-forest-950/15 bg-forest-950 text-white">
         <div className="mx-auto flex max-w-[88rem] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
@@ -35,7 +35,7 @@ export function AdminLayout() {
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-[88rem] md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <div className="mx-auto grid w-full max-w-[88rem] flex-1 md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]">
         <aside className="hidden border-r border-line bg-white p-4 md:block lg:p-5">
           <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-[0.14em] text-muted">จัดการระบบ</p>
           <nav aria-label="เมนูผู้ดูแลระบบ" className="space-y-1">
@@ -60,7 +60,7 @@ export function AdminLayout() {
               <Link to="/" onClick={() => setIsMobileMenuOpen(false)} className="flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-muted">← กลับหน้าร้านค้า</Link>
             </nav>
           )}
-          <main className="min-h-[calc(100vh-4rem)] p-4 sm:p-6 lg:p-8"><Outlet /></main>
+          <main className="p-4 sm:p-6 lg:p-8"><Outlet /></main>
         </div>
       </div>
       <NotificationViewport />

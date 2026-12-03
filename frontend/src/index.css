@@ -41,6 +41,21 @@ html {
   scroll-behavior: smooth;
 }
 
+#root {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex: 1;
+  flex-direction: column;
+}
+
 body {
   min-width: 320px;
   min-height: 100vh;

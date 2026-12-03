@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
-import { Menu, ShoppingBasket, ShoppingCart, Sprout, UserRound, X } from 'lucide-react';
+import { Menu, ShoppingBasket, ShoppingCart, UserRound, X } from 'lucide-react';
 import { useCartStore } from '../stores/cart.store';
 import { useAuthStore } from '../stores/auth.store';
 import { logoutFromBackend } from '../features/auth/auth.service';
@@ -49,7 +49,7 @@ export function MainLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="flex flex-1 flex-col bg-canvas text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-md">
         <nav aria-label="เมนูหลัก" className="mx-auto flex max-w-[82rem] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <Link to="/" onClick={closeMobileMenu} className="flex min-h-11 min-w-0 items-center gap-3 rounded-xl focus-visible:outline-forest-700">
@@ -107,7 +107,7 @@ export function MainLayout() {
             {!user && isInitialized && (
               <>
                 <NavLink to="/login" onClick={closeMobileMenu} className={navClass}>เข้าสู่ระบบ</NavLink>
-                <NavLink to="/register" onClick={closeMobileMenu} className={({ isActive }) => `inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2 text-sm font-bold text-white transition ${isActive ? 'bg-forest-950' : 'bg-forest-800 hover:bg-forest-900'}`}>สมัครสมาชิก</NavLink>
+                <NavLink to="/register" onClick={closeMobileMenu} className={({ isActive }) => `inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2 text-sm font-bold text-white! transition ${isActive ? 'bg-forest-950' : 'bg-forest-800 hover:bg-forest-900'}`}>สมัครสมาชิก</NavLink>
                 <Link to="/cart" aria-label={`ตะกร้าสินค้า มี ${count} ชิ้น`} onClick={closeMobileMenu} className="relative inline-flex min-h-11 items-center justify-start gap-2 rounded-xl px-3 text-sm font-semibold text-forest-900 transition hover:bg-forest-50 focus-visible:outline-forest-700 md:ml-1 md:justify-center md:px-2">
                   <ShoppingCart size={19} aria-hidden="true" />
                   <span className="text-xs font-bold tabular-nums"><span className="md:hidden">ตะกร้า · </span>{count}</span>
@@ -120,13 +120,7 @@ export function MainLayout() {
         </nav>
       </header>
       {logoutError && <p role="alert" className="mx-auto max-w-6xl px-5 pt-3 text-sm text-red-700">{logoutError}</p>}
-      <main className="min-h-[70vh]"><Outlet /></main>
-      <footer className="mt-12 border-t border-line bg-white">
-        <div className="mx-auto flex max-w-[82rem] flex-col gap-2 px-5 py-7 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <span className="inline-flex items-center gap-2 font-semibold text-forest-900"><Sprout size={17} aria-hidden="true" /> Local Farmer Market</span>
-          <span>เชื่อมผลผลิตท้องถิ่นกับทุกบ้านอย่างใส่ใจ</span>
-        </div>
-      </footer>
+      <main className="flex-1"><Outlet /></main>
       <AddToCartModalHost />
       <NotificationViewport />
     </div>
