@@ -13,9 +13,9 @@ export const adminOrderListQuerySchema = z
     dateTo: dateSchema.optional(),
   })
   .strict()
-  .refine(
-    ({ dateFrom, dateTo }) => !dateFrom || !dateTo || dateFrom <= dateTo,
-    { message: 'dateFrom must not be after dateTo', path: ['dateFrom'] },
-  );
+  .refine(({ dateFrom, dateTo }) => !dateFrom || !dateTo || dateFrom <= dateTo, {
+    message: 'dateFrom must not be after dateTo',
+    path: ['dateFrom'],
+  });
 
 export type AdminOrderListQuery = z.infer<typeof adminOrderListQuerySchema>;

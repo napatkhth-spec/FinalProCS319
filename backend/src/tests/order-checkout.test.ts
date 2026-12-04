@@ -30,10 +30,18 @@ Object.defineProperty(prisma, '$transaction', {
   value: async (callback: (transaction: any) => Promise<unknown>) => {
     let orderIndex = 0;
     const transaction = {
-      address: { findFirst: async () => ({
-        id: 'address-1', recipientName: 'Buyer', phone: '0800000000', addressLine: '1/1',
-        subDistrict: 'ตำบล', district: 'อำเภอ', province: 'จังหวัด', postalCode: '10000',
-      }) },
+      address: {
+        findFirst: async () => ({
+          id: 'address-1',
+          recipientName: 'Buyer',
+          phone: '0800000000',
+          addressLine: '1/1',
+          subDistrict: 'ตำบล',
+          district: 'อำเภอ',
+          province: 'จังหวัด',
+          postalCode: '10000',
+        }),
+      },
       product: {
         findMany: async ({ where }: any) => productRows.filter(({ id }) => where.id.in.includes(id)),
         updateMany: async () => ({ count: 1 }),
@@ -54,7 +62,11 @@ Object.defineProperty(prisma, '$transaction', {
           },
         }),
       },
-      payment: { create: async ({ data }: any) => { createdPaymentData.push(data); } },
+      payment: {
+        create: async ({ data }: any) => {
+          createdPaymentData.push(data);
+        },
+      },
     };
     return callback(transaction);
   },
@@ -82,7 +94,10 @@ test('checkout charges ten baht per shop and ignores the client-supplied shippin
     });
 
     assert.equal(orders.length, shopCount);
-    assert.equal(createdOrderData.reduce((sum, order) => sum + Number(order.shippingFee), 0), shopCount * 10);
+    assert.equal(
+      createdOrderData.reduce((sum, order) => sum + Number(order.shippingFee), 0),
+      shopCount * 10,
+    );
     assert.deepEqual(
       createdOrderData.map(({ shippingFee, totalAmount, subtotal }) => ({
         shippingFee,
@@ -90,7 +105,9 @@ test('checkout charges ten baht per shop and ignores the client-supplied shippin
         totalAmount,
       })),
       Array.from({ length: shopCount }, (_, index) => {
-        const shopProduct = productRows.find(({ farmerId }) => farmerId === [farmerA, farmerB, farmerC][index]);
+        const shopProduct = productRows.find(
+          ({ farmerId }) => farmerId === [farmerA, farmerB, farmerC][index],
+        );
         const shopSubtotal = index === 0 ? 35 : Number(shopProduct!.price.toString());
         return {
           shippingFee: '10.00',

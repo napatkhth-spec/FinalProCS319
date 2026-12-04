@@ -56,9 +56,7 @@ export function ProductDetailPage() {
       useNotificationStore.getState().notify('success', 'แก้ไขรีวิวแล้ว', 'บันทึกการเปลี่ยนแปลงเรียบร้อย');
     },
     onError: () => {
-      useNotificationStore
-        .getState()
-        .notify('error', 'แก้ไขรีวิวไม่สำเร็จ', 'ไม่สามารถบันทึกรีวิวได้ กรุณาลองอีกครั้ง');
+      useNotificationStore.getState().notify('error', 'แก้ไขรีวิวไม่สำเร็จ', 'ไม่สามารถบันทึกรีวิวได้ กรุณาลองอีกครั้ง');
     },
   });
   const deleteMutation = useMutation({
@@ -69,9 +67,7 @@ export function ProductDetailPage() {
       useNotificationStore.getState().notify('success', 'ลบรีวิวแล้ว', 'ลบรีวิวของคุณเรียบร้อย');
     },
     onError: () => {
-      useNotificationStore
-        .getState()
-        .notify('error', 'ลบรีวิวไม่สำเร็จ', 'ไม่สามารถลบรีวิวนี้ได้ กรุณาลองอีกครั้ง');
+      useNotificationStore.getState().notify('error', 'ลบรีวิวไม่สำเร็จ', 'ไม่สามารถลบรีวิวนี้ได้ กรุณาลองอีกครั้ง');
     },
   });
 
@@ -100,7 +96,12 @@ export function ProductDetailPage() {
 
   return (
     <section className="page-shell">
-      <Link to="/products" className="mb-5 inline-flex min-h-10 items-center text-sm font-semibold text-forest-800 hover:underline">← สินค้าทั้งหมด</Link>
+      <Link
+        to="/products"
+        className="mb-5 inline-flex min-h-10 items-center text-sm font-semibold text-forest-800 hover:underline"
+      >
+        ← สินค้าทั้งหมด
+      </Link>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)] lg:gap-10">
         <div className="min-w-0">
           <div className="flex min-h-[22rem] items-center justify-center overflow-hidden rounded-[1.5rem] border border-line bg-white p-5 sm:min-h-[32rem] sm:p-8">
@@ -137,18 +138,32 @@ export function ProductDetailPage() {
         </div>
         <div className="surface min-w-0 p-5 sm:p-7 lg:sticky lg:top-28">
           <p className="page-heading__eyebrow">{item.category?.name ?? 'สินค้าเกษตร'}</p>
-          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-forest-950 sm:text-4xl">{item.name}</h1>
-          <p className="mt-4 whitespace-pre-wrap leading-7 text-muted">{item.description || 'ไม่มีรายละเอียดสินค้า'}</p>
-          <div className="mt-6 rounded-2xl bg-harvest-50 px-4 py-4">
-          <p className="text-3xl font-extrabold tabular-nums tracking-tight text-forest-950">
-            ฿{Number(item.price).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-base font-semibold text-muted">/ {item.unit}</span>
+          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-forest-950 sm:text-4xl">
+            {item.name}
+          </h1>
+          <p className="mt-4 whitespace-pre-wrap leading-7 text-muted">
+            {item.description || 'ไม่มีรายละเอียดสินค้า'}
           </p>
-          <p className="mt-2 text-sm text-muted">คงเหลือ {item.stock} {item.unit}</p>
+          <div className="mt-6 rounded-2xl bg-harvest-50 px-4 py-4">
+            <p className="text-3xl font-extrabold tabular-nums tracking-tight text-forest-950">
+              ฿
+              {Number(item.price).toLocaleString('th-TH', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}{' '}
+              <span className="text-base font-semibold text-muted">/ {item.unit}</span>
+            </p>
+            <p className="mt-2 text-sm text-muted">
+              คงเหลือ {item.stock} {item.unit}
+            </p>
           </div>
           <p className="mt-5 text-sm text-muted">
             จัดจำหน่ายโดย{' '}
             {item.farmer ? (
-              <Link to={`/stores/${item.farmer.id}`} className="font-bold text-forest-800 underline underline-offset-4">
+              <Link
+                to={`/stores/${item.farmer.id}`}
+                className="font-bold text-forest-800 underline underline-offset-4"
+              >
                 {item.farmer.shopName}
               </Link>
             ) : (
@@ -160,7 +175,18 @@ export function ProductDetailPage() {
         </div>
       </div>
       <section className="mt-12 border-t border-line pt-8 sm:mt-16 sm:pt-10">
-        <PageHeader eyebrow="เสียงจากผู้ซื้อ" title="รีวิวสินค้า" description="ความคิดเห็นจากผู้ที่เคยซื้อสินค้านี้" aside={reviews.isSuccess ? <span className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-muted">{reviews.data.length} รีวิว</span> : undefined} />
+        <PageHeader
+          eyebrow="เสียงจากผู้ซื้อ"
+          title="รีวิวสินค้า"
+          description="ความคิดเห็นจากผู้ที่เคยซื้อสินค้านี้"
+          aside={
+            reviews.isSuccess ? (
+              <span className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-muted">
+                {reviews.data.length} รีวิว
+              </span>
+            ) : undefined
+          }
+        />
         {reviews.isPending ? (
           <p role="status" className="mt-4">
             กำลังโหลดรีวิว…
@@ -224,10 +250,7 @@ export function ProductDetailPage() {
                 className="field-control mt-1"
               />
             </label>
-            <button
-              disabled={createMutation.isPending}
-              className="button-primary disabled:opacity-50"
-            >
+            <button disabled={createMutation.isPending} className="button-primary disabled:opacity-50">
               {createMutation.isPending ? 'กำลังส่ง…' : 'ส่งรีวิว'}
             </button>
           </form>
@@ -265,17 +288,10 @@ export function ProductDetailPage() {
               />
             </label>
             <div className="flex gap-3">
-              <button
-                disabled={updateMutation.isPending}
-                className="button-primary"
-              >
+              <button disabled={updateMutation.isPending} className="button-primary">
                 บันทึกรีวิว
               </button>
-              <button
-                type="button"
-                onClick={() => setEditingReviewId(null)}
-                className="button-secondary"
-              >
+              <button type="button" onClick={() => setEditingReviewId(null)} className="button-secondary">
                 ยกเลิก
               </button>
             </div>

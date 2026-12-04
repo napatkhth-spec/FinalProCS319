@@ -548,9 +548,7 @@ async function main() {
           );
         }
         if (existing.farmerId !== desiredFarmerId && existing._count.orderItems > 0) {
-          throw new Error(
-            `Seed SKU ${sku} has order history and cannot be reassigned. No data was changed.`,
-          );
+          throw new Error(`Seed SKU ${sku} has order history and cannot be reassigned. No data was changed.`);
         }
         if (
           transactionProtectedSkus.has(product.sku) &&

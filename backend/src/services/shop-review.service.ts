@@ -131,15 +131,12 @@ async function getOwnedShopReview(userId: string, reviewId: string) {
     select: { id: true, order: { select: { buyerId: true } } },
   });
   if (!review) throw new HttpError(404, 'Shop review not found');
-  if (review.order.buyerId !== userId) throw new HttpError(403, 'Only the review owner can manage this review');
+  if (review.order.buyerId !== userId)
+    throw new HttpError(403, 'Only the review owner can manage this review');
   return review;
 }
 
-export async function updateShopReview(
-  userId: string,
-  reviewId: string,
-  input: UpdateShopReviewInput,
-) {
+export async function updateShopReview(userId: string, reviewId: string, input: UpdateShopReviewInput) {
   await getOwnedShopReview(userId, reviewId);
   try {
     const updated = await prisma.shopReview.update({

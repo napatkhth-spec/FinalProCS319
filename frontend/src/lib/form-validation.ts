@@ -24,10 +24,7 @@ export interface ValidationControlLike {
   dataset?: { errorPattern?: string };
 }
 
-export function getInlineValidationError(
-  control: ValidationControlLike,
-  label: string,
-): string | undefined {
+export function getInlineValidationError(control: ValidationControlLike, label: string): string | undefined {
   const value = control.value.trim();
   const isCheckbox = control.type === 'checkbox';
 

@@ -1,16 +1,7 @@
 import { apiClient } from '../../lib/axios';
-import type {
-  ApiResponse,
-  ShopReview,
-  ShopReviewPage,
-  ShopReviewStatusEntry,
-} from '../../types';
+import type { ApiResponse, ShopReview, ShopReviewPage, ShopReviewStatusEntry } from '../../types';
 
-export async function listShopReviews(
-  farmerId: string,
-  page = 1,
-  pageSize = 10,
-): Promise<ShopReviewPage> {
+export async function listShopReviews(farmerId: string, page = 1, pageSize = 10): Promise<ShopReviewPage> {
   const response = await apiClient.get<ApiResponse<ShopReviewPage>>('/shop-reviews', {
     params: { farmerId, page, pageSize },
   });
@@ -19,9 +10,7 @@ export async function listShopReviews(
 }
 
 export async function listMyShopReviewStatuses(): Promise<ShopReviewStatusEntry[]> {
-  const response = await apiClient.get<ApiResponse<ShopReviewStatusEntry[]>>(
-    '/shop-reviews/order-status',
-  );
+  const response = await apiClient.get<ApiResponse<ShopReviewStatusEntry[]>>('/shop-reviews/order-status');
   return response.data.data ?? [];
 }
 

@@ -9,11 +9,7 @@ import { useNotificationStore } from '../../stores/notification.store';
 import { useAuthStore } from '../../stores/auth.store';
 import type { ShopReview, ShopReviewStatusEntry } from '../../types';
 import { getNextShopReviewRating, type ShopReviewRatingKey } from './shop-review-logic';
-import {
-  createShopReview,
-  deleteShopReview,
-  updateShopReview,
-} from './shop-review.service';
+import { createShopReview, deleteShopReview, updateShopReview } from './shop-review.service';
 
 interface ShopReviewModalProps {
   orderId: string;
@@ -23,13 +19,7 @@ interface ShopReviewModalProps {
   onClose: () => void;
 }
 
-export function ShopReviewModal({
-  orderId,
-  farmerId,
-  shopName,
-  review,
-  onClose,
-}: ShopReviewModalProps) {
+export function ShopReviewModal({ orderId, farmerId, shopName, review, onClose }: ShopReviewModalProps) {
   const queryClient = useQueryClient();
   const userId = useAuthStore((state) => state.user?.id);
   const validation = useInlineValidation();
@@ -167,7 +157,9 @@ export function ShopReviewModal({
             {[1, 2, 3, 4, 5].map((value) => (
               <button
                 key={value}
-                ref={(element) => { starRefs.current[value - 1] = element; }}
+                ref={(element) => {
+                  starRefs.current[value - 1] = element;
+                }}
                 type="button"
                 role="radio"
                 aria-checked={rating === value}
@@ -221,7 +213,9 @@ export function ShopReviewModal({
             >
               ลบรีวิว
             </button>
-          ) : <span />}
+          ) : (
+            <span />
+          )}
           <div className="flex flex-col-reverse gap-3 sm:flex-row">
             <button
               type="button"
@@ -231,7 +225,11 @@ export function ShopReviewModal({
             >
               ยกเลิก
             </button>
-            <button type="submit" disabled={saveMutation.isPending} className="button-primary disabled:opacity-60">
+            <button
+              type="submit"
+              disabled={saveMutation.isPending}
+              className="button-primary disabled:opacity-60"
+            >
               {saveMutation.isPending ? 'กำลังบันทึก…' : review ? 'บันทึกการแก้ไข' : 'ส่งรีวิว'}
             </button>
           </div>

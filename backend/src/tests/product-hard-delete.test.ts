@@ -28,8 +28,12 @@ Object.defineProperty(prisma, 'farmerProfile', {
 Object.defineProperty(prisma, 'product', {
   configurable: true,
   value: {
-    findFirst: async ({ where }: any) => where.id === productId && where.farmerId === farmerId ? { id: productId } : null,
-    updateMany: async ({ where, data }: any) => { calls.push(`updateMany:${where.id}:${data.status}`); return { count: 1 }; },
+    findFirst: async ({ where }: any) =>
+      where.id === productId && where.farmerId === farmerId ? { id: productId } : null,
+    updateMany: async ({ where, data }: any) => {
+      calls.push(`updateMany:${where.id}:${data.status}`);
+      return { count: 1 };
+    },
     update: async ({ where, data }: any) => {
       calls.push(`update:${where.id}:${data.status}`);
       return { id: productId, status: data.status, images: [] };
@@ -39,19 +43,26 @@ Object.defineProperty(prisma, 'product', {
 
 Object.defineProperty(prisma, '$transaction', {
   configurable: true,
-  value: async (callback: (transaction: any) => Promise<unknown>) => callback({
-    product: {
-      findFirst: async ({ where }: any) => {
-        assert.deepEqual(where, { id: productId, farmerId });
-        return productFound ? { id: productId } : null;
+  value: async (callback: (transaction: any) => Promise<unknown>) =>
+    callback({
+      product: {
+        findFirst: async ({ where }: any) => {
+          assert.deepEqual(where, { id: productId, farmerId });
+          return productFound ? { id: productId } : null;
+        },
+        delete: async ({ where }: any) => {
+          calls.push(`product:${where.id}`);
+        },
       },
-      delete: async ({ where }: any) => { calls.push(`product:${where.id}`); },
-    },
-    orderItem: { count: async () => references.orderItems },
-    review: { count: async () => references.reviews },
-    cartItem: { count: async () => references.cartItems },
-    productImage: { deleteMany: async ({ where }: any) => { calls.push(`images:${where.productId}`); } },
-  }),
+      orderItem: { count: async () => references.orderItems },
+      review: { count: async () => references.reviews },
+      cartItem: { count: async () => references.cartItems },
+      productImage: {
+        deleteMany: async ({ where }: any) => {
+          calls.push(`images:${where.productId}`);
+        },
+      },
+    }),
 });
 
 after(() => {
@@ -82,12 +93,16 @@ test('hard delete removes only owned product and its images when there are no re
 });
 
 test('hard delete preserves products with order history or reviews', async () => {
-  for (const blockedBy of [{ orderItems: 1, reviews: 0, cartItems: 0 }, { orderItems: 0, reviews: 1, cartItems: 0 }]) {
+  for (const blockedBy of [
+    { orderItems: 1, reviews: 0, cartItems: 0 },
+    { orderItems: 0, reviews: 1, cartItems: 0 },
+  ]) {
     references = blockedBy;
     calls.length = 0;
     await assert.rejects(
       hardDeleteProduct(userId, productId),
-      (error: unknown) => error instanceof HttpError && error.statusCode === 409 && error.code === 'PRODUCT_HAS_HISTORY',
+      (error: unknown) =>
+        error instanceof HttpError && error.statusCode === 409 && error.code === 'PRODUCT_HAS_HISTORY',
     );
     assert.deepEqual(calls, []);
   }
@@ -98,7 +113,8 @@ test('hard delete preserves another users cart items and blocks deletion while a
   calls.length = 0;
   await assert.rejects(
     hardDeleteProduct(userId, productId),
-    (error: unknown) => error instanceof HttpError && error.statusCode === 409 && error.code === 'PRODUCT_IN_CART',
+    (error: unknown) =>
+      error instanceof HttpError && error.statusCode === 409 && error.code === 'PRODUCT_IN_CART',
   );
   assert.deepEqual(calls, []);
 });

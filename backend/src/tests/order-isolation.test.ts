@@ -37,11 +37,11 @@ Object.defineProperty(prisma, '$transaction', {
     Array.isArray(operation)
       ? Promise.all(operation)
       : operation({
-      order: {
-        findUnique: async () => orderForBuyerB,
-        updateMany: async () => ({ count: 1 }),
-      },
-    }),
+          order: {
+            findUnique: async () => orderForBuyerB,
+            updateMany: async () => ({ count: 1 }),
+          },
+        }),
 });
 
 after(() => {
@@ -67,8 +67,9 @@ test('farmer incoming order listing scopes by authenticated farmer profile id', 
 });
 
 test('buyer cannot read another buyer order by id', async () => {
-  await assert.rejects(orders.getOrder('buyer-a', 'order-b'), (error: unknown) =>
-    error instanceof HttpError && error.statusCode === 404,
+  await assert.rejects(
+    orders.getOrder('buyer-a', 'order-b'),
+    (error: unknown) => error instanceof HttpError && error.statusCode === 404,
   );
 });
 
@@ -99,7 +100,10 @@ test('Admin global order filters apply search, status, date range, and paginatio
   assert.equal(args.skip, 5);
   assert.equal(args.take, 5);
   assert.equal(args.where.status, 'PENDING');
-  assert.equal(args.where.OR.some((entry: any) => entry.farmer?.shopName?.contains === 'Orchard'), true);
+  assert.equal(
+    args.where.OR.some((entry: any) => entry.farmer?.shopName?.contains === 'Orchard'),
+    true,
+  );
   assert.equal(args.where.createdAt.gte.toISOString(), '2026-01-01T00:00:00.000Z');
   assert.equal(args.where.createdAt.lte.toISOString(), '2026-01-31T23:59:59.999Z');
   assert.deepEqual(result.pagination, { page: 2, pageSize: 5, total: 0, totalPages: 0 });

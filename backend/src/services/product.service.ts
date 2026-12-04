@@ -149,38 +149,41 @@ export async function hardDeleteProduct(userId: string, id: string) {
   const farmerId = await approvedFarmerId(userId);
 
   try {
-    return await prisma.$transaction(async (transaction) => {
-      const product = await transaction.product.findFirst({
-        where: { id, farmerId },
-        select: { id: true },
-      });
-      if (!product) throw new HttpError(404, 'Product not found');
+    return await prisma.$transaction(
+      async (transaction) => {
+        const product = await transaction.product.findFirst({
+          where: { id, farmerId },
+          select: { id: true },
+        });
+        if (!product) throw new HttpError(404, 'Product not found');
 
-      const [orderItemCount, reviewCount, cartItemCount] = await Promise.all([
-        transaction.orderItem.count({ where: { productId: id } }),
-        transaction.review.count({ where: { productId: id } }),
-        transaction.cartItem.count({ where: { productId: id } }),
-      ]);
+        const [orderItemCount, reviewCount, cartItemCount] = await Promise.all([
+          transaction.orderItem.count({ where: { productId: id } }),
+          transaction.review.count({ where: { productId: id } }),
+          transaction.cartItem.count({ where: { productId: id } }),
+        ]);
 
-      if (orderItemCount > 0 || reviewCount > 0) {
-        throw new HttpError(
-          409,
-          'สินค้านี้มีประวัติคำสั่งซื้อหรือรีวิว จึงไม่สามารถลบถาวรได้ กรุณาเก็บเข้าคลังแทน',
-          'PRODUCT_HAS_HISTORY',
-        );
-      }
-      if (cartItemCount > 0) {
-        throw new HttpError(
-          409,
-          'สินค้านี้ยังอยู่ในตะกร้าของผู้ใช้ จึงไม่สามารถลบถาวรได้ กรุณาเก็บเข้าคลังแทน',
-          'PRODUCT_IN_CART',
-        );
-      }
+        if (orderItemCount > 0 || reviewCount > 0) {
+          throw new HttpError(
+            409,
+            'สินค้านี้มีประวัติคำสั่งซื้อหรือรีวิว จึงไม่สามารถลบถาวรได้ กรุณาเก็บเข้าคลังแทน',
+            'PRODUCT_HAS_HISTORY',
+          );
+        }
+        if (cartItemCount > 0) {
+          throw new HttpError(
+            409,
+            'สินค้านี้ยังอยู่ในตะกร้าของผู้ใช้ จึงไม่สามารถลบถาวรได้ กรุณาเก็บเข้าคลังแทน',
+            'PRODUCT_IN_CART',
+          );
+        }
 
-      await transaction.productImage.deleteMany({ where: { productId: id } });
-      await transaction.product.delete({ where: { id } });
-      return { id };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+        await transaction.productImage.deleteMany({ where: { productId: id } });
+        await transaction.product.delete({ where: { id } });
+        return { id };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
       throw new HttpError(

@@ -53,11 +53,61 @@ let server: ReturnType<typeof app.listen>;
 let baseUrl = '';
 
 const users = new Map([
-  [buyerA, { id: buyerA, fullName: 'Buyer A', email: 'a@example.invalid', isActive: true, roles: [{ role: 'BUYER' }], farmerProfile: null }],
-  [buyerB, { id: buyerB, fullName: 'Buyer B', email: 'b@example.invalid', isActive: true, roles: [{ role: 'BUYER' }], farmerProfile: null }],
-  [farmerA, { id: farmerA, fullName: 'Farmer A', email: 'fa@example.invalid', isActive: true, roles: [{ role: 'BUYER' }, { role: 'FARMER' }], farmerProfile: { id: profileA, shopName: 'Store A', verificationStatus: 'APPROVED' } }],
-  [farmerB, { id: farmerB, fullName: 'Farmer B', email: 'fb@example.invalid', isActive: true, roles: [{ role: 'BUYER' }, { role: 'FARMER' }], farmerProfile: { id: profileB, shopName: 'Store B', verificationStatus: 'APPROVED' } }],
-  [adminId, { id: adminId, fullName: 'Admin', email: 'admin@example.invalid', isActive: true, roles: [{ role: 'ADMIN' }], farmerProfile: null }],
+  [
+    buyerA,
+    {
+      id: buyerA,
+      fullName: 'Buyer A',
+      email: 'a@example.invalid',
+      isActive: true,
+      roles: [{ role: 'BUYER' }],
+      farmerProfile: null,
+    },
+  ],
+  [
+    buyerB,
+    {
+      id: buyerB,
+      fullName: 'Buyer B',
+      email: 'b@example.invalid',
+      isActive: true,
+      roles: [{ role: 'BUYER' }],
+      farmerProfile: null,
+    },
+  ],
+  [
+    farmerA,
+    {
+      id: farmerA,
+      fullName: 'Farmer A',
+      email: 'fa@example.invalid',
+      isActive: true,
+      roles: [{ role: 'BUYER' }, { role: 'FARMER' }],
+      farmerProfile: { id: profileA, shopName: 'Store A', verificationStatus: 'APPROVED' },
+    },
+  ],
+  [
+    farmerB,
+    {
+      id: farmerB,
+      fullName: 'Farmer B',
+      email: 'fb@example.invalid',
+      isActive: true,
+      roles: [{ role: 'BUYER' }, { role: 'FARMER' }],
+      farmerProfile: { id: profileB, shopName: 'Store B', verificationStatus: 'APPROVED' },
+    },
+  ],
+  [
+    adminId,
+    {
+      id: adminId,
+      fullName: 'Admin',
+      email: 'admin@example.invalid',
+      isActive: true,
+      roles: [{ role: 'ADMIN' }],
+      farmerProfile: null,
+    },
+  ],
 ]);
 
 Object.defineProperty(prisma, 'user', {
@@ -146,15 +196,18 @@ test('Admin global Incoming and Buyer endpoints return paginated results with fi
   const buyerResponse = await get(`/admin/orders/buyer${query}`, adminId);
   assert.equal(incomingResponse.status, 200);
   assert.equal(buyerResponse.status, 200);
-  const incomingData = await incomingResponse.json() as any;
-  const buyerData = await buyerResponse.json() as any;
+  const incomingData = (await incomingResponse.json()) as any;
+  const buyerData = (await buyerResponse.json()) as any;
   assert.equal(incomingData.data.items[0].id, buyerData.data.items[0].id);
   assert.equal(incomingData.data.pagination.total, 1);
   const args = capturedFindMany.at(-1);
   assert.equal(args.skip, 5);
   assert.equal(args.take, 5);
   assert.equal(args.where.status, 'PENDING');
-  assert.equal(args.where.OR.some((entry: any) => entry.farmer?.shopName?.contains === 'Store A'), true);
+  assert.equal(
+    args.where.OR.some((entry: any) => entry.farmer?.shopName?.contains === 'Store A'),
+    true,
+  );
   assert.equal(args.where.createdAt.gte.toISOString(), '2026-01-01T00:00:00.000Z');
   assert.equal(args.where.createdAt.lte.toISOString(), '2026-01-31T23:59:59.999Z');
 });

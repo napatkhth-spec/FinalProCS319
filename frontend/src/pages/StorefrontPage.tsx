@@ -40,17 +40,16 @@ export function StorefrontPage() {
 
     return (
       <section className="page-shell">
-        <Link to="/products" className="inline-flex min-h-10 items-center text-sm font-semibold text-forest-800 underline-offset-4 hover:underline">
+        <Link
+          to="/products"
+          className="inline-flex min-h-10 items-center text-sm font-semibold text-forest-800 underline-offset-4 hover:underline"
+        >
           ← กลับไปหน้าสินค้า
         </Link>
         <div className="surface mt-6 p-6 sm:p-8">
-          <h1 className="text-2xl font-bold">
-            {isUnavailable ? 'ไม่พบหน้าร้าน' : 'โหลดหน้าร้านไม่สำเร็จ'}
-          </h1>
+          <h1 className="text-2xl font-bold">{isUnavailable ? 'ไม่พบหน้าร้าน' : 'โหลดหน้าร้านไม่สำเร็จ'}</h1>
           <p role="alert" className="mt-2 text-stone-600">
-            {isUnavailable
-              ? 'ร้านค้านี้ไม่มีข้อมูลสาธารณะหรือยังไม่ได้รับอนุมัติ'
-              : 'เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองอีกครั้ง'}
+            {isUnavailable ? 'ร้านค้านี้ไม่มีข้อมูลสาธารณะหรือยังไม่ได้รับอนุมัติ' : 'เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองอีกครั้ง'}
           </p>
           {!isUnavailable && (
             <button
@@ -76,14 +75,23 @@ export function StorefrontPage() {
 
   return (
     <section className="page-shell">
-      <Link to="/products" className="inline-flex min-h-10 items-center text-sm font-semibold text-forest-800 underline-offset-4 hover:underline">
+      <Link
+        to="/products"
+        className="inline-flex min-h-10 items-center text-sm font-semibold text-forest-800 underline-offset-4 hover:underline"
+      >
         ← กลับไปหน้าสินค้า
       </Link>
 
       <header className="surface mt-4 overflow-hidden">
         <div className="relative h-32 overflow-hidden bg-gradient-to-r from-forest-800 via-forest-700 to-[#829965] sm:h-48">
-          <div aria-hidden="true" className="absolute -right-12 -top-28 h-72 w-72 rounded-full border-[3.5rem] border-white/[0.12] sm:right-16" />
-          <div aria-hidden="true" className="absolute bottom-[-5rem] left-[35%] h-48 w-48 rounded-full bg-[#d9e9be]/20 blur-2xl" />
+          <div
+            aria-hidden="true"
+            className="absolute -right-12 -top-28 h-72 w-72 rounded-full border-[3.5rem] border-white/[0.12] sm:right-16"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute bottom-[-5rem] left-[35%] h-48 w-48 rounded-full bg-[#d9e9be]/20 blur-2xl"
+          />
         </div>
         <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-end sm:px-8 sm:pb-7">
           {store.profileImage ? (
@@ -103,10 +111,10 @@ export function StorefrontPage() {
           )}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-extrabold tracking-tight text-forest-950 sm:text-3xl">{store.shopName}</h1>
-              <span className="status-pill bg-forest-100 text-forest-900">
-                ร้านผ่านการอนุมัติ
-              </span>
+              <h1 className="text-2xl font-extrabold tracking-tight text-forest-950 sm:text-3xl">
+                {store.shopName}
+              </h1>
+              <span className="status-pill bg-forest-100 text-forest-900">ร้านผ่านการอนุมัติ</span>
             </div>
             <p className="mt-2 text-sm text-muted">
               {store.province ? `จังหวัด${store.province}` : 'ไม่ระบุจังหวัด'}
@@ -127,7 +135,10 @@ export function StorefrontPage() {
         {store.contactPhone && (
           <div className="rounded-2xl bg-harvest-50 p-4">
             <h3 className="text-sm font-semibold">ติดต่อร้าน</h3>
-            <a className="mt-2 inline-flex min-h-10 items-center font-bold text-forest-800 underline underline-offset-4" href={`tel:${store.contactPhone}`}>
+            <a
+              className="mt-2 inline-flex min-h-10 items-center font-bold text-forest-800 underline underline-offset-4"
+              href={`tel:${store.contactPhone}`}
+            >
               {store.contactPhone}
             </a>
           </div>
@@ -137,7 +148,10 @@ export function StorefrontPage() {
       <section aria-labelledby="shop-reviews-heading" className="mt-10 sm:mt-14">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 id="shop-reviews-heading" className="text-2xl font-extrabold tracking-tight text-forest-950 sm:text-3xl">
+            <h2
+              id="shop-reviews-heading"
+              className="text-2xl font-extrabold tracking-tight text-forest-950 sm:text-3xl"
+            >
               รีวิวจากผู้ซื้อ
             </h2>
             <p className="mt-1 text-sm text-stone-600">ประสบการณ์จากผู้ซื้อที่ได้รับสินค้าแล้ว</p>
@@ -152,7 +166,10 @@ export function StorefrontPage() {
             <strong className="text-4xl font-extrabold tabular-nums text-forest-950">
               {reviewSummary.averageRating.toFixed(1)}
             </strong>
-            <span className="mt-1 text-xl tracking-wide text-harvest-600" aria-label={`${reviewSummary.averageRating} จาก 5 ดาว`}>
+            <span
+              className="mt-1 text-xl tracking-wide text-harvest-600"
+              aria-label={`${reviewSummary.averageRating} จาก 5 ดาว`}
+            >
               {'★'.repeat(Math.round(reviewSummary.averageRating))}
               {'☆'.repeat(5 - Math.round(reviewSummary.averageRating))}
             </span>
@@ -160,10 +177,16 @@ export function StorefrontPage() {
           </div>
           <div className="space-y-2" aria-label="สัดส่วนคะแนนรีวิว">
             {[5, 4, 3, 2, 1].map((rating) => {
-              const count = reviewSummary.ratingDistribution[String(rating) as keyof typeof reviewSummary.ratingDistribution] ?? 0;
+              const count =
+                reviewSummary.ratingDistribution[
+                  String(rating) as keyof typeof reviewSummary.ratingDistribution
+                ] ?? 0;
               const percent = getRatingPercentage(count, reviewSummary.totalReviews);
               return (
-                <div key={rating} className="grid grid-cols-[3.5rem_minmax(0,1fr)_2.5rem] items-center gap-3 text-sm">
+                <div
+                  key={rating}
+                  className="grid grid-cols-[3.5rem_minmax(0,1fr)_2.5rem] items-center gap-3 text-sm"
+                >
                   <span className="whitespace-nowrap text-stone-700">{rating} ดาว</span>
                   <div
                     className="h-2.5 w-full min-w-0 overflow-hidden rounded-full bg-stone-100"
@@ -173,7 +196,10 @@ export function StorefrontPage() {
                     aria-valuemax={100}
                     aria-valuenow={percent}
                   >
-                    <div className="h-full max-w-full rounded-full bg-harvest-500" style={{ width: `${percent}%` }} />
+                    <div
+                      className="h-full max-w-full rounded-full bg-harvest-500"
+                      style={{ width: `${percent}%` }}
+                    />
                   </div>
                   <span className="text-right tabular-nums text-muted">{count}</span>
                 </div>
@@ -189,7 +215,9 @@ export function StorefrontPage() {
           </div>
         ) : shopReviews.isError ? (
           <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 p-5">
-            <p role="alert" className="text-sm text-red-800">โหลดรีวิวร้านไม่สำเร็จ</p>
+            <p role="alert" className="text-sm text-red-800">
+              โหลดรีวิวร้านไม่สำเร็จ
+            </p>
             <button
               type="button"
               disabled={shopReviews.isFetching}
@@ -210,16 +238,32 @@ export function StorefrontPage() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="font-semibold text-stone-900">{review.reviewerName}</h3>
-                    <p className="mt-1 text-xs text-muted">รีวิวเมื่อ {new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(new Date(review.createdAt))}</p>
+                    <p className="mt-1 text-xs text-muted">
+                      รีวิวเมื่อ{' '}
+                      {new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(
+                        new Date(review.createdAt),
+                      )}
+                    </p>
                     {review.updatedAt !== review.createdAt && (
-                      <p className="mt-1 text-xs text-muted">แก้ไขเมื่อ {new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(new Date(review.updatedAt))}</p>
+                      <p className="mt-1 text-xs text-muted">
+                        แก้ไขเมื่อ{' '}
+                        {new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(
+                          new Date(review.updatedAt),
+                        )}
+                      </p>
                     )}
                   </div>
-                  <span className="text-lg tracking-wide text-harvest-600" aria-label={`${review.rating} จาก 5 ดาว`}>
-                    {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
+                  <span
+                    className="text-lg tracking-wide text-harvest-600"
+                    aria-label={`${review.rating} จาก 5 ดาว`}
+                  >
+                    {'★'.repeat(review.rating)}
+                    {'☆'.repeat(5 - review.rating)}
                   </span>
                 </div>
-                <p className="mt-3 whitespace-pre-wrap break-words leading-6 text-stone-700">{review.comment}</p>
+                <p className="mt-3 whitespace-pre-wrap break-words leading-6 text-stone-700">
+                  {review.comment}
+                </p>
               </article>
             ))}
           </div>
@@ -235,7 +279,9 @@ export function StorefrontPage() {
             >
               ก่อนหน้า
             </button>
-            <span className="text-sm text-stone-600">หน้า {reviewPage} / {reviewPageCount}</span>
+            <span className="text-sm text-stone-600">
+              หน้า {reviewPage} / {reviewPageCount}
+            </span>
             <button
               type="button"
               disabled={reviewPage >= reviewPageCount || shopReviews.isFetching}
@@ -251,14 +297,20 @@ export function StorefrontPage() {
       <section className="mt-12 sm:mt-16">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-forest-950 sm:text-3xl">สินค้าจากร้านนี้</h2>
+            <h2 className="text-2xl font-extrabold tracking-tight text-forest-950 sm:text-3xl">
+              สินค้าจากร้านนี้
+            </h2>
             <p className="mt-1 text-sm text-stone-600">แสดงเฉพาะสินค้าที่เปิดขายอยู่</p>
           </div>
-          <span className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-muted">ทั้งหมด {productCount} รายการ</span>
+          <span className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-muted">
+            ทั้งหมด {productCount} รายการ
+          </span>
         </div>
 
         {products.length === 0 ? (
-          <p className="mt-5 rounded-2xl border border-dashed border-line bg-white p-10 text-center text-muted">ร้านนี้ยังไม่มีสินค้าที่เปิดขาย</p>
+          <p className="mt-5 rounded-2xl border border-dashed border-line bg-white p-10 text-center text-muted">
+            ร้านนี้ยังไม่มีสินค้าที่เปิดขาย
+          </p>
         ) : (
           <div className="mt-5 grid min-w-0 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
             {products.map((product) => (

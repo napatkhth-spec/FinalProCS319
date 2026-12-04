@@ -27,12 +27,7 @@ export function ConfirmationModal({
   const confirmClassName = intent === 'danger' ? 'button-danger' : 'button-primary';
 
   return (
-    <Modal
-      title={title}
-      description={description}
-      onClose={onCancel}
-      closeDisabled={isPending}
-    >
+    <Modal title={title} description={description} onClose={onCancel} closeDisabled={isPending}>
       {children}
       <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <button

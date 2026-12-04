@@ -43,7 +43,11 @@ Object.defineProperty(prisma, 'user', {
           email: 'farmer-test@example.invalid',
           isActive: true,
           roles: [{ role: 'FARMER' }],
-          farmerProfile: { id: '44444444-4444-4444-8444-444444444444', shopName: 'สวนทดสอบ', verificationStatus: 'APPROVED' },
+          farmerProfile: {
+            id: '44444444-4444-4444-8444-444444444444',
+            shopName: 'สวนทดสอบ',
+            verificationStatus: 'APPROVED',
+          },
         };
       }
       return null;
@@ -54,9 +58,7 @@ Object.defineProperty(prisma, 'order', {
   configurable: true,
   value: {
     findUnique: async ({ where }: any) =>
-      where.id === orderId
-        ? { id: orderId, buyerId, status: 'DELIVERED', shopReview: null }
-        : null,
+      where.id === orderId ? { id: orderId, buyerId, status: 'DELIVERED', shopReview: null } : null,
     findMany: async () => [],
   },
 });
@@ -114,7 +116,7 @@ test('order review status endpoint requires a Buyer token', async () => {
   assert.equal(unauthenticated.status, 401);
   assert.equal(farmer.status, 403);
   assert.equal(buyer.status, 200);
-  assert.deepEqual((await buyer.json() as any).data, []);
+  assert.deepEqual(((await buyer.json()) as any).data, []);
 });
 
 test('Shop Review API validates request bodies before reaching persistence', async () => {
@@ -144,7 +146,7 @@ test('Buyer can create through the Shop Review API and public payload omits the 
     { method: 'POST', body: JSON.stringify({ orderId, rating: 5, comment: 'ส่งเร็วและคุณภาพดี' }) },
     buyerToken,
   );
-  const body = await response.json() as any;
+  const body = (await response.json()) as any;
   assert.equal(response.status, 201);
   assert.equal(body.data.rating, 5);
   assert.equal(body.data.reviewerName, 'ผู้ซื้อทดสอบ');

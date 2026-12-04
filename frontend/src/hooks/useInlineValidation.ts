@@ -46,35 +46,32 @@ export function useInlineValidation() {
     [errors, validateControl],
   );
 
-  const validateForm = useCallback(
-    (form: HTMLFormElement) => {
-      attemptedRef.current = true;
-      const controls = Array.from(
-        form.querySelectorAll<ValidatableControl>('[data-validation-field][data-validation-label]'),
-      );
-      const nextErrors: ValidationErrors = {};
-      let firstInvalid: ValidatableControl | undefined;
+  const validateForm = useCallback((form: HTMLFormElement) => {
+    attemptedRef.current = true;
+    const controls = Array.from(
+      form.querySelectorAll<ValidatableControl>('[data-validation-field][data-validation-label]'),
+    );
+    const nextErrors: ValidationErrors = {};
+    let firstInvalid: ValidatableControl | undefined;
 
-      for (const control of controls) {
-        const field = control.dataset.validationField;
-        const label = control.dataset.validationLabel;
-        if (!field || !label) continue;
-        const message = getInlineValidationError(control, label);
-        if (message) {
-          nextErrors[field] = message;
-          firstInvalid ??= control;
-        }
+    for (const control of controls) {
+      const field = control.dataset.validationField;
+      const label = control.dataset.validationLabel;
+      if (!field || !label) continue;
+      const message = getInlineValidationError(control, label);
+      if (message) {
+        nextErrors[field] = message;
+        firstInvalid ??= control;
       }
+    }
 
-      setErrors(nextErrors);
-      if (firstInvalid) {
-        firstInvalid.focus();
-        return false;
-      }
-      return true;
-    },
-    [],
-  );
+    setErrors(nextErrors);
+    if (firstInvalid) {
+      firstInvalid.focus();
+      return false;
+    }
+    return true;
+  }, []);
 
   const clearValidation = useCallback(() => {
     attemptedRef.current = false;

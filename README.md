@@ -1,106 +1,121 @@
 # Local Farmer Market
 
-แพลตฟอร์มตลาดสินค้าเกษตรท้องถิ่น เชื่อมต่อผู้ซื้อกับเกษตรกร ให้ผู้ซื้อค้นหาและสั่งซื้อสินค้า ส่วนเกษตรกรเปิดร้านและจัดการสินค้าได้ โดยผู้ดูแลระบบตรวจสอบร้านค้าก่อนเริ่มขาย
+Local Farmer Market is a marketplace that connects buyers with local farmers. Buyers can discover products, manage delivery addresses, place orders, and leave product or shop reviews. Farmers can request a shop profile, manage products after approval, and process incoming orders. Administrators review farmer applications and manage marketplace categories and orders.
 
-## ความสามารถหลัก
+## Table of Contents
 
-- ผู้ซื้อสมัครสมาชิก เข้าสู่ระบบ ค้นหาสินค้า จัดการที่อยู่ สร้างคำสั่งซื้อ และเขียนรีวิว
-- เกษตรกรส่งคำขอเปิดร้าน หลังผ่านการอนุมัติจึงจัดการสินค้าและรูปสินค้าได้
-- ผู้ดูแลระบบอนุมัติร้านค้าและจัดการหมวดหมู่
-- สินค้าและข้อมูลรูปภาพจัดเก็บผ่าน PostgreSQL; รูปภาพอยู่ใน `ProductImage` แบบ `BYTEA` ไม่ใช้ Supabase Storage
-- สถานะที่ระบุในเอกสารแยกตามหลักฐานจากโค้ดและชุดทดสอบ ไม่ถือว่าเป็นการทดสอบระบบครบวงจร
+- [Features and current limitations](#features-and-current-limitations)
+- [Technology stack](#technology-stack)
+- [Architecture](#architecture)
+- [Project structure](#project-structure)
+- [Prerequisites and setup](#prerequisites-and-setup)
+- [Environment variables](#environment-variables)
+- [Database and Prisma](#database-and-prisma)
+- [Authentication and authorization](#authentication-and-authorization)
+- [API reference](#api-reference)
+- [Testing and build](#testing-and-build)
 
-## Technology Stack
+## Features and current limitations
 
-| ส่วน | เทคโนโลยีที่ใช้ |
-| --- | --- |
-| Frontend | React 19, TypeScript, Vite 7, React Router 7, Tailwind CSS 4 |
-| Client state | Zustand; TanStack Query สำหรับข้อมูลจาก API |
-| Backend | Node.js, TypeScript, Express 5 |
-| Database / ORM | PostgreSQL, Prisma ORM 7 และ PrismaPg adapter |
-| Authentication | JWT แบบ Bearer ผ่าน `jose`, รหัสผ่าน hash ด้วย Argon2 |
-| Validation / Upload | Zod, Multer แบบ memory storage |
+| Area              | Current implementation                                                                                                                                                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication    | Custom registration and login. Registration creates a Buyer account; approved Farmers and Admins use role-protected routes.                                                                                                                          |
+| Farmer shops      | A Buyer or Farmer can request a shop profile. New profiles are `PENDING`; an Admin must approve the profile before its owner can manage products. Public storefronts show approved shops.                                                            |
+| Products          | Farmers can create and edit their products. Products can be archived as `INACTIVE`, restored by changing the status to `ACTIVE`, or permanently deleted when no cart, order, or review references need to be preserved.                              |
+| Product images    | JPEG, PNG, and WEBP uploads are checked by MIME type and file signature, limited to 5 MB per file, and stored as PostgreSQL `BYTEA` in `ProductImage`. There is no Supabase Storage bucket or binary data in normal product-list responses.          |
+| Cart and checkout | Cart state is held in Zustand and persisted in browser `localStorage` separately for each signed-in user; it is not stored on the server. Checkout creates a separate Order for each shop in a database transaction and reserves stock.              |
+| Shipping          | The server calculates **฿10 per shop/order** and ignores a client-supplied shipping fee. Cart shows an estimate based on the number of distinct shops.                                                                                               |
+| Payments          | Cash on delivery (`COD`) is available as an order method. `ONLINE` can be recorded, but no payment gateway, webhook, or settlement is implemented; its Payment remains `PENDING`. Do not treat an order as paid without a real payment confirmation. |
+| Orders            | Buyer order history and Farmer incoming orders are separate views. Admins have global order management endpoints. Order status changes are validated by ownership and allowed transitions.                                                           |
+| Addresses         | Buyers can create, edit, delete, and mark an address as default. Thai address fields are entered manually.                                                                                                                                           |
+| Reviews           | Product reviews are public and limited to one per Buyer/product. Shop reviews are public, require a delivered order owned by the Buyer, and are limited to one per order. Storefronts show rating summaries and reviews.                             |
+| Admin             | The dashboard displays live counts. Admins can approve farmer shops, manage categories, and inspect global orders.                                                                                                                                   |
+
+Product hard delete is deliberately restricted: the API rejects deletion if the product has OrderItems, product reviews, or CartItems. When deletion is allowed, product images and the product are removed in a transaction. Archive preserves the product and its images.
+
+The project has no Cart API, no server-side cart synchronization, no payment gateway, and no user-management API (`/api/users/*` currently returns `501`). There is no separate frontend Order Detail route; order information is shown in the order views, while the API provides an order detail endpoint.
+
+## Technology stack
+
+| Area                 | Technologies                                                     |
+| -------------------- | ---------------------------------------------------------------- |
+| Frontend             | React 19, TypeScript 5.9, Vite 7, React Router 7, Tailwind CSS 4 |
+| Client state         | Zustand                                                          |
+| API data and caching | TanStack Query and Axios                                         |
+| UI utilities         | Lucide React                                                     |
+| Backend              | Node.js, TypeScript, Express 5, Zod                              |
+| Database             | PostgreSQL (the project can use Supabase PostgreSQL)             |
+| ORM                  | Prisma ORM 7.10.1 with `@prisma/adapter-pg`                      |
+| Authentication       | Bearer JWT via `jose`; passwords hashed with Argon2id            |
+| Image upload         | Multer memory storage; PostgreSQL `BYTEA` image data             |
 
 ## Architecture
 
-Frontend เรียก Backend ผ่าน Axios โดยใช้ `VITE_API_URL` เป็น base URL (ค่าในตัวอย่างคือ `http://localhost:3000/api`). Backend ให้บริการ REST API ใต้ `/api`, ตรวจสอบข้อมูลและสิทธิ์ แล้วเข้าถึง PostgreSQL ผ่าน Prisma Client และ `DATABASE_URL`. Prisma CLI ใช้ `DIRECT_URL` ตาม `backend/prisma7.config.ts` สำหรับ migration และ seed
+The Vite frontend calls the Express REST API using Axios. The API is mounted at `/api`. Backend controllers handle HTTP input and responses; validators check request data; services enforce business rules and use Prisma to access PostgreSQL. Authorization uses the authenticated user, role, Farmer approval status, and record ownership checked by the backend.
 
-รูปสินค้าอัปโหลดเป็น `multipart/form-data`, ตรวจ MIME type และ file signature ก่อนเขียน Bytes ลง `ProductImage.imageData`. API รายการสินค้าไม่ฝัง binary หรือ Base64 แต่คืนข้อมูลประกอบและ URL สำหรับดึงเนื้อหารูปแยกต่างหาก
+Product list and detail responses include image metadata and a content URL. The separate image-content endpoint returns the binary with its MIME type. Product list APIs do not include binary or Base64 image data.
 
-### Authentication flow
+Checkout groups requested products by their owning Farmer. The backend re-reads product status, approval, price, and stock; reserves stock and creates one Order and Payment per shop in a transaction. Each Order receives the server-defined ฿10 shipping fee. The optional legacy `shippingFee` request field is ignored by the calculation.
 
-เมื่อ login สำเร็จ Backend ส่ง Access Token อายุ 3,600 วินาที (1 ชั่วโมง) ให้ Frontend เก็บใน `localStorage` ภายใต้ key `local-farmer-market.access-token`. เมื่อเปิดหรือ refresh หน้า `AuthInitializer` จะอ่าน token และเรียก `GET /api/auth/me`; Frontend ตั้งตัวจับเวลาจาก claim `exp` และล้าง Auth State, token และ query cache เมื่อหมดอายุหรือ token ไม่ถูกต้อง. Logout ฝั่ง Frontend ล้าง token และสถานะผู้ใช้. ระบบไม่มีการใช้ Refresh Token หรือ HttpOnly cookie ใน flow ที่ทำงานอยู่; endpoint เก่า `/api/auth/refresh` และ `/api/auth/logout-all` ตอบสถานะ Gone (410). `AuthSession` ใน Schema ไม่ได้ถูกใช้โดย flow นี้
+## Project structure
 
-Roles: `BUYER`, `FARMER`, `ADMIN`. สิทธิ์ตรวจทั้ง role, สถานะร้าน และเจ้าของข้อมูลตาม endpoint. การสร้างหรือแก้ไขสินค้าและจัดการรูปต้องเป็น Farmer ที่ `APPROVED` และเป็นเจ้าของสินค้านั้น
+```text
+backend/
+  prisma/
+    migrations/          Versioned Prisma migrations
+    schema.prisma         Database models and relations
+    seed.ts               Seed categories and 47 products for existing approved Farmer profiles
+  src/
+    config/               Database and authentication configuration
+    controllers/          HTTP handlers
+    middlewares/          Authentication, authorization, upload, validation, and errors
+    routes/               REST API route registration
+    services/              Business logic and Prisma queries
+    validators/            Zod request schemas
+    generated/prisma/       Generated Prisma Client (do not edit manually)
+    utils/                 Shared server utilities
+    tests/                 Backend unit and API tests
+  prisma7.config.ts       Prisma CLI configuration; migrations use DIRECT_URL
+frontend/
+  src/
+    components/            Shared UI components
+    features/               Feature services and components (auth, cart, orders, products, reviews, etc.)
+    layouts/                App, marketplace, and Admin layouts
+    pages/                  Route pages
+    routes/                 React Router and protected routes
+    stores/                 Zustand stores
+    lib/                    Axios, Query Client, and shared helpers
+  tests/                    Frontend unit tests
+```
 
-## Requirements and setup
+## Prerequisites and setup
 
-- Node.js 22.12 ขึ้นไป และ npm 10 ขึ้นไป (Vite 7 และการรัน Frontend tests ด้วย Node type stripping ต้องการ runtime รุ่นใหม่)
-- PostgreSQL ที่เข้าถึงได้จากเครื่อง Backend
-- ติดตั้ง dependencies จาก root:
+- Node.js 22.12 or later and npm 10 or later (the repository was checked with Node 24.21.0 and npm 11.19.0).
+- A PostgreSQL database reachable by the backend. For hosted PostgreSQL, use connection strings supplied by the database provider without committing them.
+
+Install dependencies from the repository root:
 
 ```bash
 npm install
 ```
 
-คัดลอกไฟล์ตัวอย่างเป็นไฟล์ environment ในเครื่องและกำหนดค่าผ่าน secret manager หรือไฟล์ที่ไม่ commit:
+Create local environment files from the examples. For PowerShell:
 
-```text
-backend/.env.example  -> backend/.env
-frontend/.env.example -> frontend/.env
+```powershell
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.example frontend/.env
 ```
 
-อย่า commit หรือใส่ค่าจริงของ secrets ใน README. Backend ใช้ `DATABASE_URL` ตอนทำงาน และ Prisma CLI ใช้ `DIRECT_URL`; ต้องกำหนดให้ชี้ไปยังฐานข้อมูล PostgreSQL เดียวกันตามรูปแบบการเชื่อมต่อของ deployment. `ACCESS_TOKEN_SECRET` ต้องมี entropy เพียงพอและมีอย่างน้อย 32 bytes. ตัวแปร issuer, audience และ TTL มีค่าเริ่มต้นในโค้ด; TTL รองรับ 60–3,600 วินาที โดยค่าเริ่มต้นคือ 3,600 วินาที (1 ชั่วโมง)
-
-| ตัวแปร | ใช้ที่ | หน้าที่ / รูปแบบ |
-| --- | --- | --- |
-| `DATABASE_URL` | Backend | Connection string สำหรับการทำงานของ API ผ่าน PrismaPg |
-| `DIRECT_URL` | Prisma CLI | Connection string โดยตรงที่ Prisma config ใช้สำหรับ migration และ seed |
-| `ACCESS_TOKEN_SECRET` | Backend | secret สำหรับลงนาม JWT; อย่างน้อย 32 bytes |
-| `ACCESS_TOKEN_ISSUER`, `ACCESS_TOKEN_AUDIENCE` | Backend | ตรวจ issuer และ audience ของ access token; มีค่าเริ่มต้น |
-| `ACCESS_TOKEN_TTL_SECONDS` | Backend | อายุ token เป็นวินาที; ค่าเริ่มต้น 3,600 (1 ชั่วโมง), ช่วง 60–3,600 |
-| `NATIONAL_ID_ENCRYPTION_KEY` | Backend | AES-256-GCM key เป็น Hex 64 ตัวอักษร (ถอดรหัสได้ 32 bytes) |
-| `NATIONAL_ID_HASH_SECRET` | Backend | HMAC-SHA256 secret แบบข้อความ UTF-8 ยาวอย่างน้อย 32 ตัวอักษร |
-| `PORT` | Backend | พอร์ต HTTP; ค่าเริ่มต้น 3000 |
-| `FRONTEND_URL` | Backend | Origin ของ Frontend สำหรับ CORS; ค่าเริ่มต้นในตัวอย่างคือ `http://localhost:5173` |
-| `VITE_API_URL` | Frontend | API base URL; ตัวอย่าง `http://localhost:3000/api` |
-
-`NATIONAL_ID_ENCRYPTION_KEY` และ `NATIONAL_ID_HASH_SECRET` ต้องเป็นคนละค่า. สร้างแต่ละค่าแยกกันด้วย CSPRNG แล้วเก็บใน secret manager; encryption key ต้องแปลงเป็น hex 64 ตัวอักษร ส่วน hash secret เก็บเป็นข้อความสุ่มอย่างน้อย 32 ตัวอักษร. ห้ามนำค่าเหล่านี้ลง source control, log หรือเอกสาร. ตัวแปร Supabase Storage/cookie ที่อาจเหลือในไฟล์ตัวอย่างไม่ได้เป็นส่วนของ flow ปัจจุบัน และ Frontend ห้ามรับ secret ที่มี prefix `VITE_`
-
-### Run the app
+For Bash:
 
 ```bash
-# จาก root: เริ่มทั้ง Frontend และ Backend
-npm run dev
-
-# หรือเริ่มแยกกัน
-npm run dev:backend
-npm run dev:frontend
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
-Frontend โดยปกติเปิดที่ `http://localhost:5173`; Backend เปิดที่ `http://localhost:3000`. ตรวจสอบ Backend ได้ที่ `GET /api/health`.
+Set the required values described below in the local files or a secret manager. Do not commit `.env` files or paste secret values into documentation.
 
-## Database and Prisma
-
-Schema หลักอยู่ที่ `backend/prisma/schema.prisma`. Models: `User`, `AuthSession`, `UserRoleAssignment`, `FarmerProfile`, `Category`, `Product`, `ProductImage`, `Address`, `Cart`, `CartItem`, `Order`, `OrderItem`, `Payment`, `Review`.
-
-Enums: `AppRole` (`BUYER`, `FARMER`, `ADMIN`), `FarmerVerificationStatus` (`PENDING`, `APPROVED`, `REJECTED`), `ProductStatus` (`ACTIVE`, `INACTIVE`, `OUT_OF_STOCK`), `OrderStatus` (`PENDING`, `CONFIRMED`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`), `PaymentMethod` (`ONLINE`, `COD`), `PaymentStatus` (`PENDING`, `PAID`, `FAILED`, `REFUNDED`).
-
-ความสัมพันธ์สำคัญ: User มี role assignments, FarmerProfile, Cart, Address, Review และคำสั่งซื้อในฐานะผู้ซื้อ; FarmerProfile เป็นเจ้าของ Product และคำสั่งซื้อฝั่งร้าน; Category รองรับหมวดหมู่แม่/ลูกและมี Product; Product เชื่อม Category, FarmerProfile, ProductImage, CartItem, OrderItem และ Review; Order มีผู้ซื้อ ร้าน รายการสินค้า และ Payment. ข้อกำหนด unique เช่น email, SKU, รหัสผู้ใช้ของ FarmerProfile, และรีวิวต่อผู้ใช้/สินค้า บังคับตาม Schema และ migration
-
-`ProductImage.imageData` เป็น `Bytes? @db.ByteA` พร้อม `mimeType` และ `fileSize`; `storagePath` ยังคงอยู่เพื่อความเข้ากันได้. ไม่ต้องสร้าง Storage Bucket. ไฟล์รูปต่อไฟล์จำกัด 5 MB และรองรับ JPEG, PNG, WEBP ตาม validation ใน Backend
-
-Migrations ที่มีใน repository:
-
-| Migration | วัตถุประสงค์โดยย่อ |
-| --- | --- |
-| `20261122143754_init` | Schema เริ่มต้น |
-| `20261122153000_custom_auth_expand` | ขยายข้อมูล authentication |
-| `20261123110000_add_farmer_province` | เพิ่มจังหวัดสำหรับโปรไฟล์เกษตรกร |
-| `20261123130000_add_product_image_binary` | เพิ่มข้อมูล binary และ metadata ของรูปสินค้า |
-| `20261123150000_add_farmer_identity_fields` | เพิ่มข้อมูลเข้ารหัส/ค่า hash สำหรับเลขประจำตัวเกษตรกร |
-
-คำสั่ง Prisma ที่ประกาศใน scripts:
+Before running the application against a database, validate the Prisma schema and inspect migration status. Prisma migrations can change the configured database; `migrate deploy` applies **all pending migrations** and should only be run after reviewing the pending list and SQL and obtaining the required project approval.
 
 ```bash
 cd backend
@@ -109,150 +124,211 @@ npm run prisma:generate
 npx prisma migrate status --config prisma7.config.ts
 ```
 
-การ Apply migration เป็นการเปลี่ยนฐานข้อมูลจริง ให้ตรวจ SQL และสถานะก่อน และดำเนินการเฉพาะเมื่อได้รับอนุมัติสำหรับ migration นั้น:
+If deployment is approved, the migration command is:
 
 ```bash
 npx prisma migrate deploy --config prisma7.config.ts
 ```
 
-ห้ามใช้ `prisma db push` หรือ `prisma migrate reset` กับข้อมูลที่ต้องรักษา. เมื่อแก้ Schema ให้สร้าง migration ที่เหมาะสมและทบทวน SQL ก่อน Apply; อย่าแก้ migration ที่ Apply แล้ว
+Do not use `prisma db push` or `prisma migrate reset` for a database whose data must be preserved.
 
-## Farmer shop registration
+The seed is a write operation. It expects the three configured Farmer accounts and their `APPROVED` FarmerProfiles to already exist; it does not create users or credentials. It creates missing categories, upserts products with the seed SKU prefix `LFM-DEMO-`, updates provinces for those FarmerProfiles, and preserves seeded products with order history. Review `backend/prisma/seed.ts` and the target database before running it. Do not run it against production without a deliberate review.
 
-คำขอเปิดร้านส่ง `shopName`, `contactPhone`, `nationalId` 13 หลัก และ `province`; อาจระบุ `description`, `farmAddress` และ `profileImage` เพิ่ม. เบอร์ต้องขึ้นต้นด้วย 0 และมี 9–10 หลัก. เลขประจำตัวผ่านการตรวจรูปแบบและ checksum 13 หลัก แต่ระบบไม่ได้เชื่อมต่อเพื่อตรวจสอบกับกรมการปกครอง
+Start both applications from the repository root:
 
-เลขประจำตัวถูกเข้ารหัสด้วย AES-256-GCM ก่อนเก็บ และใช้ HMAC-SHA256 เพื่อค้นหาค่าซ้ำโดยไม่เก็บเลขดิบ. ผู้ใช้หนึ่งคนมีโปรไฟล์ร้านได้หนึ่งรายการ, ชื่อร้านมีการ normalize ก่อนตรวจความซ้ำ และค่า HMAC มี unique constraint. สถานะเริ่มต้นคือ `PENDING`; Admin ต้องอนุมัติเป็น `APPROVED` ก่อนเกษตรกรจึงลงสินค้าได้
+```bash
+npm run dev
+```
+
+Or run them separately in two terminals:
+
+```bash
+npm run dev:frontend
+npm run dev:backend
+```
+
+The frontend defaults to `http://localhost:5173`; the backend defaults to `http://localhost:3000`. Backend health check: `GET http://localhost:3000/api/health`.
+
+## Environment variables
+
+The active code reads the following variables. Values below are descriptions or placeholders only; never put real credentials in this README.
+
+| Variable                     | Required                              | Purpose / accepted format                                                                                                                            |
+| ---------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | Yes, backend runtime                  | PostgreSQL connection string used by PrismaPg in the API and seed script.                                                                            |
+| `DIRECT_URL`                 | Yes, Prisma CLI                       | PostgreSQL connection string read by `backend/prisma7.config.ts` for migrations and Prisma seed configuration.                                       |
+| `ACCESS_TOKEN_SECRET`        | Yes                                   | JWT signing secret with at least 32 UTF-8 bytes.                                                                                                     |
+| `NATIONAL_ID_ENCRYPTION_KEY` | Yes for protected identity operations | Hex string of exactly 64 characters, decoding to 32 bytes for AES-256-GCM.                                                                           |
+| `NATIONAL_ID_HASH_SECRET`    | Yes for protected identity operations | Text secret of at least 32 characters used with HMAC-SHA256. Keep it distinct from the encryption key.                                               |
+| `FRONTEND_URL`               | Recommended                           | Comma-separated exact frontend origins allowed by CORS and trusted-origin checks, e.g. `http://localhost:5173`. Wildcard origins are rejected.       |
+| `PORT`                       | No                                    | Backend HTTP port; defaults to `3000`.                                                                                                               |
+| `ACCESS_TOKEN_ISSUER`        | No                                    | JWT issuer; defaults to `local-farmer-market-api`.                                                                                                   |
+| `ACCESS_TOKEN_AUDIENCE`      | No                                    | JWT audience; defaults to `local-farmer-market-web`.                                                                                                 |
+| `ACCESS_TOKEN_TTL_SECONDS`   | No                                    | Access-token lifetime in seconds; defaults to `3600`, with a supported range of 60–3600.                                                             |
+| `VITE_API_URL`               | No                                    | Frontend API base URL; defaults to `http://localhost:3000/api`. This variable is exposed to the browser, so never put secrets in a `VITE_` variable. |
+| `NODE_ENV`                   | No                                    | Controls environment-specific login rate limiting; development uses a higher limit than other environments.                                          |
+
+`backend/.env.example` also contains legacy Supabase Storage and refresh-cookie/token placeholders. Current application code does not read those settings: product images use PostgreSQL, and the active authentication flow does not use refresh tokens or cookies. Their presence in the example file does not enable those features.
+
+## Database and Prisma
+
+The schema is `backend/prisma/schema.prisma`. It defines these models:
+
+`User`, `AuthSession`, `UserRoleAssignment`, `FarmerProfile`, `Category`, `Product`, `ProductImage`, `Address`, `Cart`, `CartItem`, `Order`, `OrderItem`, `Payment`, `Review`, and `ShopReview`.
+
+Enums: `AppRole`, `FarmerVerificationStatus`, `ProductStatus`, `OrderStatus`, `PaymentMethod`, and `PaymentStatus`.
+
+Important relations and constraints:
+
+- A User has role assignments and may have one FarmerProfile and one Cart; a User may also own addresses, buyer orders, and product reviews.
+- A FarmerProfile owns products and incoming orders. A Product belongs to a FarmerProfile and Category and can have images, cart items, order items, product reviews, and shop reviews indirectly through Orders.
+- An Order belongs to one Buyer and one Farmer, contains OrderItems and Payments, and may have one ShopReview.
+- Product SKU, User email (including a functional unique index on `lower(btrim(email))`), FarmerProfile user ID, Cart user ID, `(CartItem.cartId, productId)`, `(Review.userId, productId)`, and ShopReview order ID have uniqueness constraints as defined by the schema/migrations.
+- Product images store optional `Bytes` (`BYTEA`) in `ProductImage.imageData`; `mimeType` and `fileSize` hold metadata. `storagePath` remains in the schema for compatibility. No Supabase Storage bucket is required.
+- Product images are limited to 5 MB per upload and must match JPEG, PNG, or WEBP file signatures.
+
+The repository currently contains these seven migrations:
+
+| Migration                                          | Purpose                                        |
+| -------------------------------------------------- | ---------------------------------------------- |
+| `20261122143754_init`                              | Initial application tables and relations       |
+| `20261122153000_custom_auth_expand`                | Custom-auth fields and auth session table      |
+| `20261123110000_add_farmer_province`               | Farmer shop province                           |
+| `20261123130000_add_product_image_binary`          | Product image binary and metadata fields       |
+| `20261123150000_add_farmer_identity_fields`        | Encrypted and hashed farmer identity fields    |
+| `20261202120000_add_case_insensitive_email_unique` | Case-insensitive normalized email unique index |
+| `20261203120000_add_shop_review`                   | Shop review table and order relation           |
+
+Migration and client commands (run from `backend/`):
+
+```bash
+npm run prisma:validate
+npm run prisma:generate
+npx prisma migrate status --config prisma7.config.ts
+```
+
+Only after reviewing all pending migrations and SQL and receiving authorization for the target database:
+
+```bash
+npx prisma migrate deploy --config prisma7.config.ts
+```
+
+The Prisma CLI configuration reads `DIRECT_URL`; the API runtime reads `DATABASE_URL`. A deploy applies every pending migration, not just one selected migration. Never edit a migration that has already been applied. Do not use `db push` or `migrate reset` on a data-preserving environment.
+
+## Authentication and authorization
+
+Registration creates a Buyer account. Login issues a Bearer access JWT with a default lifetime of one hour. The frontend stores the access token in `localStorage`, restores the current user after refresh through `GET /api/auth/me`, and clears the current auth state when the token expires or is invalid. Logout clears the frontend session and user-specific query state.
+
+The active flow does not use refresh-token rotation or HttpOnly auth cookies. Legacy `POST /api/auth/refresh` and `POST /api/auth/logout-all` endpoints return `410 Gone`; the `AuthSession` model is not used by the current flow. Roles are `BUYER`, `FARMER`, and `ADMIN`. Farmer product management and image operations require an approved profile and ownership. Admin routes require the `ADMIN` role.
+
+When a Farmer opens a shop, the API validates the phone format and the 13-digit national ID checksum, encrypts the ID using AES-256-GCM, and stores an HMAC-SHA256 hash for duplicate detection. This is not an identity check against a government service. Shop names and national ID hashes are checked for uniqueness, and one User can have one FarmerProfile.
 
 ## API reference
 
-ทุก endpoint อยู่ใต้ `/api`. `Public` หมายถึงไม่ต้องใช้ token; role ที่ระบุหมายถึงต้องส่ง Bearer Access Token และผ่านการตรวจ ownership/status ในกรณีที่เกี่ยวข้อง. API ไม่มี Cart endpoints.
+All routes are prefixed with `/api`. Unless stated otherwise, protected routes require `Authorization: Bearer <access-token>` and the listed role. Ownership, approval, and order-status rules are enforced by the backend.
 
 ### Health and authentication
 
-| Method | Endpoint | สิทธิ์ | หน้าที่ |
-| --- | --- | --- | --- |
-| GET | `/api/health` | Public | ตรวจสถานะ Backend |
-| POST | `/api/auth/register` | Public | สมัครผู้ใช้ Buyer |
-| POST | `/api/auth/login` | Public | เข้าสู่ระบบและรับ Access Token |
-| GET | `/api/auth/me` | ผู้ใช้ที่ login | อ่านผู้ใช้ปัจจุบัน |
-| POST | `/api/auth/logout` | ผู้ใช้ที่ login | Logout ตาม trusted Origin; Frontend ล้าง token |
-| POST | `/api/auth/refresh` | — | endpoint เดิม ตอบ 410 |
-| POST | `/api/auth/logout-all` | — | endpoint เดิม ตอบ 410 |
+| Method | Endpoint               | Access         | Purpose                                           |
+| ------ | ---------------------- | -------------- | ------------------------------------------------- |
+| GET    | `/api/health`          | Public         | Backend health check                              |
+| POST   | `/api/auth/register`   | Public         | Register a Buyer                                  |
+| POST   | `/api/auth/login`      | Public         | Login and receive an access token                 |
+| GET    | `/api/auth/me`         | Authenticated  | Return the current user and roles                 |
+| POST   | `/api/auth/logout`     | Trusted Origin | Acknowledge logout; the frontend clears its token |
+| POST   | `/api/auth/refresh`    | Legacy         | Returns `410 Gone`                                |
+| POST   | `/api/auth/logout-all` | Legacy         | Returns `410 Gone`                                |
 
-### Products and images
+### Products, storefronts, and images
 
-| Method | Endpoint | สิทธิ์ | หน้าที่ |
-| --- | --- | --- | --- |
-| GET | `/api/products` | Public | รายการสินค้า; รองรับ `search`, `categoryId`, `farmerId`, `province`, `page`, `pageSize` |
-| GET | `/api/products/:id` | Public | รายละเอียดสินค้า |
-| GET | `/api/products/:id/images/:imageId/content` | Public | ส่งเนื้อหารูปพร้อม Content-Type |
-| GET | `/api/products/mine` | FARMER | สินค้าของร้านตนเอง |
-| POST | `/api/products` | FARMER ที่ APPROVED | สร้างสินค้า |
-| PATCH | `/api/products/:id` | FARMER ที่ APPROVED และเจ้าของ | แก้ไขสินค้า |
-| DELETE | `/api/products/:id` | FARMER ที่ APPROVED และเจ้าของ | เก็บถาวรสินค้า (ตั้ง INACTIVE) |
-| POST | `/api/products/:id/images` | FARMER ที่ APPROVED และเจ้าของ | อัปโหลดรูปด้วย `multipart/form-data` |
-| PATCH | `/api/products/:id/images/:imageId/primary` | FARMER ที่ APPROVED และเจ้าของ | กำหนดรูปหลัก |
-| DELETE | `/api/products/:id/images/:imageId` | FARMER ที่ APPROVED และเจ้าของ | ลบรูปของสินค้าตนเอง |
+| Method | Endpoint                                    | Access                | Purpose                                                                        |
+| ------ | ------------------------------------------- | --------------------- | ------------------------------------------------------------------------------ |
+| GET    | `/api/products`                             | Public                | Paginated products; supports search, category, farmer, and province filters    |
+| GET    | `/api/products/:id`                         | Public                | Product detail                                                                 |
+| GET    | `/api/farmers/:id/store`                    | Public                | Approved storefront, public profile, product page, and shop review summary     |
+| GET    | `/api/products/mine`                        | FARMER                | Products owned by the current Farmer                                           |
+| POST   | `/api/products`                             | Approved FARMER       | Create a product                                                               |
+| PATCH  | `/api/products/:id`                         | Approved owner FARMER | Edit product; setting status to `ACTIVE` restores an archived product          |
+| PATCH  | `/api/products/:id/archive`                 | Approved owner FARMER | Archive product as `INACTIVE`                                                  |
+| DELETE | `/api/products/:id`                         | Approved owner FARMER | Permanently delete only when no cart/order/review references must be preserved |
+| POST   | `/api/products/:id/images`                  | Approved owner FARMER | Upload multipart JPEG, PNG, or WEBP images                                     |
+| PATCH  | `/api/products/:id/images/:imageId/primary` | Approved owner FARMER | Set the primary product image                                                  |
+| DELETE | `/api/products/:id/images/:imageId`         | Approved owner FARMER | Delete one product image                                                       |
+| GET    | `/api/products/:id/images/:imageId/content` | Public                | Return image bytes with the correct content type                               |
 
-### Categories and farmers
+### Categories, farmers, and addresses
 
-| Method | Endpoint | สิทธิ์ | หน้าที่ |
-| --- | --- | --- | --- |
-| GET | `/api/categories` | Public | รายการหมวดหมู่ |
-| GET | `/api/categories/:id` | Public | รายละเอียดหมวดหมู่ |
-| POST | `/api/categories` | ADMIN | สร้างหมวดหมู่ |
-| PATCH | `/api/categories/:id` | ADMIN | แก้ไขหมวดหมู่ |
-| DELETE | `/api/categories/:id` | ADMIN | ลบได้เมื่อไม่มีสินค้า/หมวดลูกที่อ้างอิง |
-| GET | `/api/farmers/profile` | FARMER | อ่านโปรไฟล์ร้านของตน |
-| POST | `/api/farmers/profile` | BUYER หรือ FARMER | ส่งคำขอเปิดร้าน |
-| PATCH | `/api/farmers/profile` | FARMER | แก้ไขโปรไฟล์ตาม validation |
-| GET | `/api/farmers/admin/pending` | ADMIN | ดูคำขอร้านที่รออนุมัติ |
-| PATCH | `/api/farmers/admin/:id/approve` | ADMIN | อนุมัติร้าน |
+| Method | Endpoint                         | Access               | Purpose                                                       |
+| ------ | -------------------------------- | -------------------- | ------------------------------------------------------------- |
+| GET    | `/api/categories`                | Public               | List categories                                               |
+| GET    | `/api/categories/:id`            | Public               | Read one category                                             |
+| POST   | `/api/categories`                | ADMIN                | Create a category                                             |
+| PATCH  | `/api/categories/:id`            | ADMIN                | Update a category                                             |
+| DELETE | `/api/categories/:id`            | ADMIN                | Delete only when no products or child categories reference it |
+| GET    | `/api/farmers/profile`           | Authenticated Farmer | Read the current shop profile                                 |
+| POST   | `/api/farmers/profile`           | BUYER or FARMER      | Request a shop profile                                        |
+| PATCH  | `/api/farmers/profile`           | FARMER               | Update the current shop profile                               |
+| GET    | `/api/farmers/admin/pending`     | ADMIN                | List pending farmer applications                              |
+| PATCH  | `/api/farmers/admin/:id/approve` | ADMIN                | Approve a pending profile                                     |
+| GET    | `/api/addresses`                 | BUYER                | List the current Buyer’s addresses                            |
+| GET    | `/api/addresses/:id`             | BUYER                | Read an owned address                                         |
+| POST   | `/api/addresses`                 | BUYER                | Create an address; supports `isDefault`                       |
+| PATCH  | `/api/addresses/:id`             | BUYER                | Update an owned address and default status                    |
+| DELETE | `/api/addresses/:id`             | BUYER                | Delete an owned address                                       |
 
-### Addresses, orders and reviews
+### Orders and reviews
 
-| Method | Endpoint | สิทธิ์ | หน้าที่ |
-| --- | --- | --- | --- |
-| GET | `/api/addresses` | BUYER | รายการที่อยู่ของตน |
-| GET | `/api/addresses/:id` | BUYER | รายละเอียดที่อยู่ของตน |
-| POST | `/api/addresses` | BUYER | เพิ่มที่อยู่ |
-| PATCH | `/api/addresses/:id` | BUYER | แก้ไขที่อยู่ของตน |
-| DELETE | `/api/addresses/:id` | BUYER | ลบที่อยู่ของตน |
-| GET | `/api/orders` | BUYER, FARMER, ADMIN | รายการคำสั่งซื้อ; จำกัดผลตามผู้ใช้/ร้าน เว้นแต่ Admin |
-| GET | `/api/orders/:id` | BUYER, FARMER, ADMIN | รายละเอียดคำสั่งซื้อตามสิทธิ์ |
-| POST | `/api/orders` | BUYER | สร้างคำสั่งซื้อ |
-| PATCH | `/api/orders/:id/status` | BUYER, FARMER, ADMIN | เปลี่ยนสถานะตาม ownership และ transition rules |
-| GET | `/api/reviews?productId=<uuid>` | Public | รีวิวของสินค้า |
-| POST | `/api/reviews` | BUYER | สร้างรีวิว (หนึ่งรายการต่อผู้ใช้/สินค้า) |
-| PATCH | `/api/reviews/:id` | BUYER เจ้าของรีวิว | แก้ไขรีวิว |
-| DELETE | `/api/reviews/:id` | BUYER เจ้าของรีวิว | ลบรีวิว |
+| Method | Endpoint                            | Access               | Purpose                                                                                      |
+| ------ | ----------------------------------- | -------------------- | -------------------------------------------------------------------------------------------- |
+| GET    | `/api/orders`                       | BUYER, FARMER, ADMIN | Personal order history scoped to the authenticated Buyer                                     |
+| GET    | `/api/orders/incoming`              | FARMER               | Orders for the current Farmer profile                                                        |
+| GET    | `/api/orders/:id`                   | Authenticated        | Read an order owned by the authenticated Buyer; Farmers and Admins use their dedicated views |
+| POST   | `/api/orders`                       | BUYER                | Create one order per shop; server calculates shipping and reserves stock                     |
+| PATCH  | `/api/orders/:id/status`            | BUYER, FARMER, ADMIN | Update an order subject to ownership and transition rules                                    |
+| GET    | `/api/admin/orders/incoming`        | ADMIN                | Paginated global Admin order list                                                            |
+| GET    | `/api/admin/orders/buyer`           | ADMIN                | Paginated global Admin order list                                                            |
+| GET    | `/api/admin/dashboard/summary`      | ADMIN                | Live user, farmer, product, and order counts                                                 |
+| GET    | `/api/reviews?productId=<uuid>`     | Public               | List product reviews                                                                         |
+| POST   | `/api/reviews`                      | BUYER                | Create a product review; one per Buyer/product                                               |
+| PATCH  | `/api/reviews/:id`                  | BUYER, review owner  | Update a product review                                                                      |
+| DELETE | `/api/reviews/:id`                  | BUYER, review owner  | Delete a product review                                                                      |
+| GET    | `/api/shop-reviews?farmerId=<uuid>` | Public               | List approved shop reviews with pagination                                                   |
+| GET    | `/api/shop-reviews/order-status`    | BUYER                | Read the current Buyer’s order review status                                                 |
+| POST   | `/api/shop-reviews`                 | BUYER                | Review an owned delivered order; one review per order                                        |
+| PATCH  | `/api/shop-reviews/:id`             | BUYER, review owner  | Update a shop review                                                                         |
+| DELETE | `/api/shop-reviews/:id`             | BUYER, review owner  | Delete a shop review                                                                         |
 
-ยังไม่มี User management API ที่ทำงานจริง; route `/api/users/*` เป็น placeholder ที่ตอบ 501. การจัดการ Cart ทำใน Frontend และยังไม่มี Cart API หรือการบันทึก Cart ฝั่ง Backend
+User management routes under `/api/users/*` are placeholders and return `501 Not Implemented`. The frontend cart is not backed by a Cart API.
 
-## Feature status
+## Testing and build
 
-สถานะนี้อิงจากการอ่านโค้ดและ tests ใน repository ไม่ได้หมายถึงการทดสอบ production หรือ end-to-end กับบริการภายนอก
-
-| Feature | สถานะ | ขอบเขต/ข้อจำกัด |
-| --- | --- | --- |
-| Buyer signup/login และโหลด session หลัง refresh | Implemented | Access Token เก็บใน localStorage; ไม่มี refresh token rotation |
-| Farmer shop registration และการอนุมัติ Admin | Implemented | ตรวจ checksum/เข้ารหัสเลขประจำตัว; ไม่ตรวจฐานข้อมูลภาครัฐ |
-| Product browse/search/filter และ CRUD | Implemented | เขียน/แก้ไขได้เมื่อร้าน APPROVED และเป็นเจ้าของ |
-| Product images ใน PostgreSQL | Implemented | JPEG/PNG/WEBP, สูงสุด 5 MB ต่อไฟล์; ต้องมี migration ในฐานข้อมูลเป้าหมาย |
-| Category browsing และ Admin management | Implemented | ลบหมวดที่ยังมีสินค้า/หมวดลูกไม่ได้ |
-| Address management | Implemented | เป็นข้อมูลของ Buyer ที่ login อยู่ |
-| Cart | Partially Implemented | Zustand state ฝั่ง Frontend; ไม่ sync Backend และไม่คงอยู่หลัง refresh |
-| Orders | Partially Implemented | มี API และสร้าง Payment สถานะ PENDING; ยังไม่มี gateway, webhook หรือ settlement |
-| Reviews | Implemented | Buyer สร้าง/แก้ไข/ลบของตนได้; อ่านรายการเป็น public |
-| Admin analytics/reporting | Not Implemented | Dashboard ปัจจุบันเป็นทางลัดไปยังงานจัดการที่รองรับ |
-| Automated test coverage | Partially Implemented | มี unit/API tests; ไม่มีหลักฐานว่าได้รัน E2E ครบทุก role และ flow ในทุกสภาพแวดล้อม |
-
-## Project structure
-
-```text
-backend/
-  prisma/                 Prisma schema, migrations และ seed
-  src/config/             การตั้งค่า API และ database
-  src/middleware/         authentication, authorization และ error handling
-  src/routes/             การลงทะเบียน API routes
-  src/controllers/        HTTP handlers
-  src/services/           business logic และ Prisma access
-  src/validators/         validation schemas
-  src/tests/              Backend tests
-  prisma7.config.ts       Prisma CLI config (DIRECT_URL)
-frontend/
-  src/app/                App setup และ routing
-  src/features/           feature modules เช่น auth, products, cart
-  src/pages/               หน้าเว็บ
-  src/services/            API client และ services
-  src/stores/              Zustand stores
-  tests/                   Frontend tests
-```
-
-## Demo and tests
-
-สร้างบัญชี Buyer ผ่านหน้า Signup. การ Demo Farmer ต้องมีบัญชี Farmer และ `FarmerProfile` สถานะ `APPROVED`; เปิดร้านใหม่จะเริ่ม `PENDING` และต้องอนุมัติด้วย Admin ก่อน. Seed ใช้บัญชี Farmer ที่มีอยู่ `farmerdemo@gmail.com` และสร้าง/ปรับปรุงข้อมูล seed ที่มี prefix SKU `LFM-DEMO-`; ตรวจสอบฐานข้อมูลก่อนรัน โดยเฉพาะ seed ที่อาจอัปเดตแถวซึ่งมี SKU เดียวกัน. อย่ารันกับ production โดยไม่ตรวจทานผลกระทบ
+Run from the repository root:
 
 ```bash
-# รัน tests
+# All current Backend tests
 npm run test --workspace=backend
+
+# All current Frontend tests
 npm run test --workspace=frontend
 
-# ตรวจ TypeScript และ build ทั้งโปรเจกต์
+# TypeScript checks for both workspaces
 npm run typecheck
+
+# Production builds for both workspaces
 npm run build
 
-# Prisma
-npm run prisma:validate --workspace=backend
-npm run prisma:generate --workspace=backend
-npm run prisma:seed --workspace=backend
+# Check Prettier formatting
+npm run format:check
 ```
 
-Backend tests ใช้ `node --import tsx --test`; Frontend tests ใช้ Node test runner และ `--experimental-strip-types`. Test suites ปัจจุบันครอบคลุม validation, stores และบาง API flows; ไม่ใช่การรับรองว่าเชื่อมต่อ database จริง, อัปโหลดรูปผ่าน browser หรือทำ checkout end-to-end สำเร็จในทุก environment. ตรวจผลแต่ละคำสั่งใน environment ที่กำหนดค่าครบก่อนสาธิต
+Backend tests use Node’s test runner through `tsx` and include unit/API tests. Frontend tests use Node’s test runner and Node’s TypeScript type stripping. These suites do not constitute full browser-based end-to-end coverage or a real payment-provider test. Configure a safe test environment before running API tests; do not use live customer data for tests.
 
 ## Limitations
 
-- Cart เป็น client-side state และหายเมื่อ refresh.
-- `ONLINE` เป็นวิธีชำระเงินที่รับในข้อมูลคำสั่งซื้อ แต่ไม่มี payment gateway ที่ประมวลผลเงินจริง; COD ก็ยังไม่ใช่การเชื่อมต่อขนส่ง/เก็บเงิน
-- การอนุมัติร้านทำโดย Admin; checksum เลขประจำตัวไม่ได้ยืนยันตัวตนกับหน่วยงานรัฐ
-- ต้อง Apply migrations ที่จำเป็นก่อนใช้ field ใหม่ เช่น image binary หรือข้อมูลยืนยันตัวตน; การรัน migration เป็นการเปลี่ยนแปลงฐานข้อมูลและควรได้รับอนุมัติตามขั้นตอนของโครงการ
+- No online payment gateway, payment webhook, or settlement is connected. `ONLINE` orders remain pending until a real payment integration confirms payment.
+- COD is recorded as an order method but is not connected to a shipping carrier or cash-collection service.
+- Shipping is currently a fixed ฿10 per shop/order; it is not calculated by distance, weight, or carrier rates.
+- Cart data is persisted in the current browser’s localStorage per user, not synchronized with the backend or across devices.
+- Farmer approval and checksum validation do not verify national IDs against a government registry.
+- User management API is not implemented; Admin dashboard analytics beyond the live summary counts are not provided.
+- Test coverage is automated unit/API coverage; full browser, device, and external-provider coverage must be performed separately.

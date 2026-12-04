@@ -11,7 +11,10 @@ import {
 test('registration success uses the requested Thai welcome copy', () => {
   assert.equal(registrationSuccessTitle, 'ยินดีต้อนรับสู่ Local Farmer Market');
   assert.equal(registrationSuccessMessage, 'ขอให้มีความสุขกับการเลือกซื้อสินค้า');
-  assert.equal(getRegistrationSuccessMessage({ success: true, message: registrationSuccessMessage }), registrationSuccessMessage);
+  assert.equal(
+    getRegistrationSuccessMessage({ success: true, message: registrationSuccessMessage }),
+    registrationSuccessMessage,
+  );
 });
 
 test('registration failure response cannot be interpreted as success', () => {

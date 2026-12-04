@@ -114,13 +114,15 @@ Object.defineProperty(prisma, 'shopReview', {
     },
     update: async ({ where, data }: any) => {
       const review = reviews.get(where.id);
-      if (!review) throw new Prisma.PrismaClientKnownRequestError('missing', { code: 'P2025', clientVersion: '7.10.1' });
+      if (!review)
+        throw new Prisma.PrismaClientKnownRequestError('missing', { code: 'P2025', clientVersion: '7.10.1' });
       Object.assign(review, data, { updatedAt: new Date() });
       return selectedReview(review);
     },
     delete: async ({ where }: any) => {
       const review = reviews.get(where.id);
-      if (!review) throw new Prisma.PrismaClientKnownRequestError('missing', { code: 'P2025', clientVersion: '7.10.1' });
+      if (!review)
+        throw new Prisma.PrismaClientKnownRequestError('missing', { code: 'P2025', clientVersion: '7.10.1' });
       reviews.delete(where.id);
       return { id: review.id };
     },
@@ -131,7 +133,8 @@ Object.defineProperty(prisma, 'shopReview', {
         .slice(skip, skip + take)
         .map(selectedReview),
     count: async ({ where }: any) =>
-      [...reviews.values()].filter((review) => orders.get(review.orderId)?.farmerId === where.order.farmerId).length,
+      [...reviews.values()].filter((review) => orders.get(review.orderId)?.farmerId === where.order.farmerId)
+        .length,
     groupBy: async ({ where }: any) => {
       const counts = new Map<number, number>();
       for (const review of reviews.values()) {

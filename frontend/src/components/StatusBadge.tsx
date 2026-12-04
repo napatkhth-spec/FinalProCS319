@@ -42,10 +42,7 @@ const statusAppearance: {
   },
 };
 
-export function getStatusLabel<Kind extends StatusKind>(
-  kind: Kind,
-  status: StatusValues[Kind],
-): string {
+export function getStatusLabel<Kind extends StatusKind>(kind: Kind, status: StatusValues[Kind]): string {
   return statusAppearance[kind][status].label;
 }
 
@@ -59,15 +56,10 @@ export function StatusBadge<Kind extends StatusKind>({
   paymentMethod?: 'COD' | 'ONLINE';
 }) {
   const baseAppearance = statusAppearance[kind][status];
-  const appearance = kind === 'payment' && status === 'PENDING' && paymentMethod === 'COD'
-    ? { ...baseAppearance, label: 'รอเก็บเงิน' }
-    : baseAppearance;
+  const appearance =
+    kind === 'payment' && status === 'PENDING' && paymentMethod === 'COD'
+      ? { ...baseAppearance, label: 'รอเก็บเงิน' }
+      : baseAppearance;
 
-  return (
-    <span
-      className={`status-pill ${appearance.className}`}
-    >
-      {appearance.label}
-    </span>
-  );
+  return <span className={`status-pill ${appearance.className}`}>{appearance.label}</span>;
 }

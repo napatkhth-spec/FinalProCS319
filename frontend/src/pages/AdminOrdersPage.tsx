@@ -88,11 +88,13 @@ export function AdminOrdersPage() {
         eyebrow="ดูแลธุรกรรมทั้งระบบ"
         title="จัดการคำสั่งซื้อ"
         description="ค้นหาและตรวจสอบคำสั่งซื้อจากมุมมองร้านค้าและผู้ซื้อ"
-        aside={orders.isSuccess ? (
-          <span className="rounded-full bg-forest-50 px-3 py-1.5 text-sm font-bold text-forest-900">
-            {total.toLocaleString('th-TH')} รายการ
-          </span>
-        ) : undefined}
+        aside={
+          orders.isSuccess ? (
+            <span className="rounded-full bg-forest-50 px-3 py-1.5 text-sm font-bold text-forest-900">
+              {total.toLocaleString('th-TH')} รายการ
+            </span>
+          ) : undefined
+        }
       />
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="มุมมองคำสั่งซื้อ">
@@ -105,7 +107,9 @@ export function AdminOrdersPage() {
         >
           คำสั่งซื้อที่ร้านค้าได้รับ
           <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-xs">
-            {incomingOrders.isPending ? '…' : (incomingOrders.data?.pagination.total ?? 0).toLocaleString('th-TH')}
+            {incomingOrders.isPending
+              ? '…'
+              : (incomingOrders.data?.pagination.total ?? 0).toLocaleString('th-TH')}
           </span>
         </button>
         <button
@@ -127,7 +131,11 @@ export function AdminOrdersPage() {
           <label className="block text-sm font-semibold text-stone-700 md:col-span-2">
             ค้นหาหมายเลขคำสั่งซื้อ ร้านค้า หรือผู้ซื้อ
             <span className="relative mt-1.5 block">
-              <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden="true" />
+              <Search
+                size={17}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+                aria-hidden="true"
+              />
               <input
                 type="search"
                 value={searchInput}
@@ -148,7 +156,11 @@ export function AdminOrdersPage() {
               className="field-control mt-1.5 w-full"
             >
               <option value="">ทุกสถานะ</option>
-              {orderStatuses.map((value) => <option key={value} value={value}>{getStatusLabel('order', value)}</option>)}
+              {orderStatuses.map((value) => (
+                <option key={value} value={value}>
+                  {getStatusLabel('order', value)}
+                </option>
+              ))}
             </select>
           </label>
           <div className="flex items-end">
@@ -159,31 +171,68 @@ export function AdminOrdersPage() {
           <label className="block text-sm font-semibold text-stone-700">
             วันที่เริ่มต้น
             <span className="relative mt-1.5 block">
-              <CalendarDays size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden="true" />
-              <input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} className="field-control w-full pl-10" />
+              <CalendarDays
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+                aria-hidden="true"
+              />
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(event) => {
+                  setDateFrom(event.target.value);
+                  setPage(1);
+                }}
+                className="field-control w-full pl-10"
+              />
             </span>
           </label>
           <label className="block text-sm font-semibold text-stone-700">
             วันที่สิ้นสุด
             <span className="relative mt-1.5 block">
-              <CalendarDays size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden="true" />
-              <input type="date" value={dateTo} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} className="field-control w-full pl-10" />
+              <CalendarDays
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+                aria-hidden="true"
+              />
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(event) => {
+                  setDateTo(event.target.value);
+                  setPage(1);
+                }}
+                className="field-control w-full pl-10"
+              />
             </span>
           </label>
         </div>
         {dateFrom && dateTo && dateFrom > dateTo && (
-          <p className="text-sm text-red-700" role="alert">วันที่เริ่มต้นต้องไม่อยู่หลังวันที่สิ้นสุด</p>
+          <p className="text-sm text-red-700" role="alert">
+            วันที่เริ่มต้นต้องไม่อยู่หลังวันที่สิ้นสุด
+          </p>
         )}
       </section>
 
       {!validDateRange ? (
-        <div className="surface p-8 text-center text-red-800" role="alert">ช่วงวันที่ไม่ถูกต้อง กรุณาปรับวันที่เริ่มต้นหรือวันที่สิ้นสุด</div>
+        <div className="surface p-8 text-center text-red-800" role="alert">
+          ช่วงวันที่ไม่ถูกต้อง กรุณาปรับวันที่เริ่มต้นหรือวันที่สิ้นสุด
+        </div>
       ) : orders.isPending ? (
-        <div className="surface p-8 text-center text-muted" role="status">กำลังโหลดคำสั่งซื้อ…</div>
+        <div className="surface p-8 text-center text-muted" role="status">
+          กำลังโหลดคำสั่งซื้อ…
+        </div>
       ) : orders.isError ? (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-          <p className="text-red-800" role="alert">โหลดคำสั่งซื้อไม่สำเร็จ</p>
-          <button type="button" onClick={() => void orders.refetch()} disabled={orders.isFetching} className="button-primary mt-3">
+          <p className="text-red-800" role="alert">
+            โหลดคำสั่งซื้อไม่สำเร็จ
+          </p>
+          <button
+            type="button"
+            onClick={() => void orders.refetch()}
+            disabled={orders.isFetching}
+            className="button-primary mt-3"
+          >
             {orders.isFetching ? 'กำลังโหลด…' : 'ลองอีกครั้ง'}
           </button>
         </div>
@@ -203,7 +252,9 @@ export function AdminOrdersPage() {
               </header>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className={`rounded-xl p-3 ${activeView === 'incoming' ? 'bg-forest-50' : 'bg-stone-50'}`}>
+                <div
+                  className={`rounded-xl p-3 ${activeView === 'incoming' ? 'bg-forest-50' : 'bg-stone-50'}`}
+                >
                   <p className="text-xs font-semibold text-muted">ร้านค้า</p>
                   <p className="mt-1 break-words font-semibold text-stone-900">{order.farmer.shopName}</p>
                 </div>
@@ -218,17 +269,27 @@ export function AdminOrdersPage() {
                   <p className="text-xs font-semibold text-muted">สินค้า {order.items.length} รายการ</p>
                   <ul className="mt-1 space-y-1 text-sm text-stone-700">
                     {order.items.slice(0, 3).map((item) => (
-                      <li key={item.id} className="break-words">{item.productName} × {item.quantity}</li>
+                      <li key={item.id} className="break-words">
+                        {item.productName} × {item.quantity}
+                      </li>
                     ))}
-                    {order.items.length > 3 && <li className="text-muted">และอีก {order.items.length - 3} รายการ</li>}
+                    {order.items.length > 3 && (
+                      <li className="text-muted">และอีก {order.items.length - 3} รายการ</li>
+                    )}
                   </ul>
                 </div>
                 <div className="flex flex-wrap items-end justify-between gap-3 sm:justify-end">
                   <div className="text-right">
                     <p className="text-xs text-muted">ยอดรวม</p>
-                    <p className="text-xl font-extrabold tabular-nums text-forest-950">฿{Number(order.totalAmount).toFixed(2)}</p>
+                    <p className="text-xl font-extrabold tabular-nums text-forest-950">
+                      ฿{Number(order.totalAmount).toFixed(2)}
+                    </p>
                   </div>
-                  <button type="button" onClick={() => setSelectedOrder(order)} className="button-secondary min-h-11">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOrder(order)}
+                    className="button-secondary min-h-11"
+                  >
                     <Eye size={17} aria-hidden="true" /> ดูรายละเอียด
                   </button>
                 </div>
@@ -240,11 +301,23 @@ export function AdminOrdersPage() {
 
       {orders.isSuccess && total > 0 && (
         <nav className="flex flex-wrap items-center justify-center gap-3" aria-label="แบ่งหน้าคำสั่งซื้อ">
-          <button type="button" disabled={page <= 1 || orders.isFetching} onClick={() => setPage((value) => Math.max(1, value - 1))} className="button-secondary min-h-11 disabled:opacity-50">
+          <button
+            type="button"
+            disabled={page <= 1 || orders.isFetching}
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+            className="button-secondary min-h-11 disabled:opacity-50"
+          >
             <ChevronLeft size={17} aria-hidden="true" /> ก่อนหน้า
           </button>
-          <span className="text-sm text-muted">หน้า {page} / {totalPages} · {total.toLocaleString('th-TH')} รายการ</span>
-          <button type="button" disabled={page >= totalPages || orders.isFetching} onClick={() => setPage((value) => Math.min(totalPages, value + 1))} className="button-secondary min-h-11 disabled:opacity-50">
+          <span className="text-sm text-muted">
+            หน้า {page} / {totalPages} · {total.toLocaleString('th-TH')} รายการ
+          </span>
+          <button
+            type="button"
+            disabled={page >= totalPages || orders.isFetching}
+            onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+            className="button-secondary min-h-11 disabled:opacity-50"
+          >
             ถัดไป <ChevronRight size={17} aria-hidden="true" />
           </button>
         </nav>
@@ -265,9 +338,20 @@ function AdminOrderDetail({ order, onClose }: { order: Order; onClose: () => voi
     >
       <div className="mt-5 max-h-[65vh] space-y-5 overflow-y-auto pr-1">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl bg-stone-50 p-3"><p className="text-xs text-muted">สถานะคำสั่งซื้อ</p><div className="mt-2"><StatusBadge kind="order" status={order.status} /></div></div>
-          <div className="rounded-xl bg-stone-50 p-3"><p className="text-xs text-muted">ร้านค้า</p><p className="mt-1 font-semibold text-stone-900">{order.farmer.shopName}</p></div>
-          <div className="rounded-xl bg-stone-50 p-3"><p className="text-xs text-muted">ผู้ซื้อ</p><p className="mt-1 font-semibold text-stone-900">{order.buyer.fullName}</p></div>
+          <div className="rounded-xl bg-stone-50 p-3">
+            <p className="text-xs text-muted">สถานะคำสั่งซื้อ</p>
+            <div className="mt-2">
+              <StatusBadge kind="order" status={order.status} />
+            </div>
+          </div>
+          <div className="rounded-xl bg-stone-50 p-3">
+            <p className="text-xs text-muted">ร้านค้า</p>
+            <p className="mt-1 font-semibold text-stone-900">{order.farmer.shopName}</p>
+          </div>
+          <div className="rounded-xl bg-stone-50 p-3">
+            <p className="text-xs text-muted">ผู้ซื้อ</p>
+            <p className="mt-1 font-semibold text-stone-900">{order.buyer.fullName}</p>
+          </div>
         </div>
 
         <OrderStatusTimeline status={order.status} />
@@ -277,7 +361,9 @@ function AdminOrderDetail({ order, onClose }: { order: Order; onClose: () => voi
           <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
             {order.items.map((item) => (
               <li key={item.id} className="flex flex-wrap justify-between gap-2 p-3 text-sm">
-                <span className="min-w-0 break-words">{item.productName} × {item.quantity}</span>
+                <span className="min-w-0 break-words">
+                  {item.productName} × {item.quantity}
+                </span>
                 <span className="shrink-0 tabular-nums">฿{Number(item.subtotal).toFixed(2)}</span>
               </li>
             ))}
@@ -291,8 +377,13 @@ function AdminOrderDetail({ order, onClose }: { order: Order; onClose: () => voi
           ) : (
             <ul className="mt-2 space-y-2">
               {order.payments.map((payment) => (
-                <li key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 p-3">
-                  <span className="text-sm">{paymentMethodLabel(payment.method)} · ฿{Number(payment.amount).toFixed(2)}</span>
+                <li
+                  key={payment.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 p-3"
+                >
+                  <span className="text-sm">
+                    {paymentMethodLabel(payment.method)} · ฿{Number(payment.amount).toFixed(2)}
+                  </span>
                   <StatusBadge kind="payment" status={payment.status} paymentMethod={payment.method} />
                 </li>
               ))}
@@ -301,9 +392,20 @@ function AdminOrderDetail({ order, onClose }: { order: Order; onClose: () => voi
         </section>
 
         <div className="space-y-1 border-t border-line pt-4 text-sm">
-          <p className="flex justify-between gap-3 text-stone-600"><span>ค่าสินค้า</span><span className="tabular-nums">฿{Number(order.subtotal).toFixed(2)}</span></p>
-          <p className="flex justify-between gap-3 text-stone-600"><span>ค่าจัดส่ง</span><span className="tabular-nums">฿{Number(order.shippingFee).toFixed(2)}</span></p>
-          <p className="flex justify-between gap-3 pt-1 font-semibold text-stone-900"><span>ยอดรวมคำสั่งซื้อ</span><strong className="text-xl font-extrabold tabular-nums text-forest-950">฿{Number(order.totalAmount).toFixed(2)}</strong></p>
+          <p className="flex justify-between gap-3 text-stone-600">
+            <span>ค่าสินค้า</span>
+            <span className="tabular-nums">฿{Number(order.subtotal).toFixed(2)}</span>
+          </p>
+          <p className="flex justify-between gap-3 text-stone-600">
+            <span>ค่าจัดส่ง</span>
+            <span className="tabular-nums">฿{Number(order.shippingFee).toFixed(2)}</span>
+          </p>
+          <p className="flex justify-between gap-3 pt-1 font-semibold text-stone-900">
+            <span>ยอดรวมคำสั่งซื้อ</span>
+            <strong className="text-xl font-extrabold tabular-nums text-forest-950">
+              ฿{Number(order.totalAmount).toFixed(2)}
+            </strong>
+          </p>
         </div>
       </div>
     </Modal>

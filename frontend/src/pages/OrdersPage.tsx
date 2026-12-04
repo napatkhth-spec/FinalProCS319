@@ -54,9 +54,7 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
     queryFn: listMyShopReviewStatuses,
     enabled: hasBuyerRole,
   });
-  const reviewStatusByOrder = new Map(
-    (shopReviewStatuses.data ?? []).map((entry) => [entry.orderId, entry]),
-  );
+  const reviewStatusByOrder = new Map((shopReviewStatuses.data ?? []).map((entry) => [entry.orderId, entry]));
   const updateMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: Order['status'] }) => updateOrderStatus(id, status),
     onSuccess: async (order) => {
@@ -82,7 +80,11 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
       <PageHeader
         eyebrow={showingIncoming ? 'จัดการคำสั่งซื้อจากลูกค้า' : 'ติดตามการซื้อของคุณ'}
         title="คำสั่งซื้อ"
-        description={showingIncoming ? 'ดูคำสั่งซื้อสินค้าจากร้านของคุณและอัปเดตสถานะตามสิทธิ์' : 'ตรวจสอบสถานะและรายละเอียดคำสั่งซื้อของคุณ'}
+        description={
+          showingIncoming
+            ? 'ดูคำสั่งซื้อสินค้าจากร้านของคุณและอัปเดตสถานะตามสิทธิ์'
+            : 'ตรวจสอบสถานะและรายละเอียดคำสั่งซื้อของคุณ'
+        }
       />
 
       {showingIncoming && !user?.farmerProfile?.id ? (
@@ -114,12 +116,11 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
           </span>
           <h2 className="mt-4 text-xl font-semibold text-stone-900">ยังไม่มีคำสั่งซื้อ</h2>
           <p className="mt-2 text-sm text-stone-600">
-            {showingIncoming ? 'เมื่อมีลูกค้าสั่งสินค้าจากร้านของคุณ รายการจะแสดงที่นี่' : 'เมื่อคุณสั่งซื้อสินค้า รายการและสถานะจะแสดงที่นี่'}
+            {showingIncoming
+              ? 'เมื่อมีลูกค้าสั่งสินค้าจากร้านของคุณ รายการจะแสดงที่นี่'
+              : 'เมื่อคุณสั่งซื้อสินค้า รายการและสถานะจะแสดงที่นี่'}
           </p>
-          <Link
-            to="/products"
-            className="button-primary mt-5"
-          >
+          <Link to="/products" className="button-primary mt-5">
             เลือกชมสินค้า
           </Link>
         </div>
@@ -147,15 +148,20 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
                           try {
                             await navigator.clipboard.writeText(order.orderNumber);
                             setCopiedOrderId(order.id);
-                            useNotificationStore.getState().notify('success', 'คัดลอกเลขคำสั่งซื้อแล้ว', order.orderNumber);
+                            useNotificationStore
+                              .getState()
+                              .notify('success', 'คัดลอกเลขคำสั่งซื้อแล้ว', order.orderNumber);
                           } catch {
-                            useNotificationStore.getState().notify('error', 'คัดลอกไม่สำเร็จ', 'เบราว์เซอร์ไม่อนุญาตให้คัดลอกในขณะนี้');
+                            useNotificationStore
+                              .getState()
+                              .notify('error', 'คัดลอกไม่สำเร็จ', 'เบราว์เซอร์ไม่อนุญาตให้คัดลอกในขณะนี้');
                           }
                         }}
                         aria-label={`คัดลอกเลขคำสั่งซื้อ ${order.orderNumber}`}
                         className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-forest-800 hover:bg-forest-50 focus-visible:outline-2 focus-visible:outline-forest-700"
                       >
-                        <Clipboard size={14} aria-hidden="true" />{copiedOrderId === order.id ? 'คัดลอกแล้ว' : 'คัดลอก'}
+                        <Clipboard size={14} aria-hidden="true" />
+                        {copiedOrderId === order.id ? 'คัดลอกแล้ว' : 'คัดลอก'}
                       </button>
                     </div>
                     <p className="mt-1 text-sm text-stone-600">สั่งซื้อเมื่อ {formatDate(order.createdAt)}</p>
@@ -214,7 +220,11 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
                                 {payment.method === 'COD' ? 'เก็บเงินปลายทาง' : 'ชำระออนไลน์'} · ฿
                                 {Number(payment.amount).toFixed(2)}
                               </span>
-                              <StatusBadge kind="payment" status={payment.status} paymentMethod={payment.method} />
+                              <StatusBadge
+                                kind="payment"
+                                status={payment.status}
+                                paymentMethod={payment.method}
+                              />
                             </div>
                           ))}
                         </div>
@@ -224,9 +234,18 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
 
                   <div className="flex flex-col gap-3 border-t border-stone-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="grid min-w-52 gap-1 text-sm sm:text-right">
-                      <span className="flex justify-between gap-4 text-stone-600 sm:justify-end"><span>ค่าสินค้า</span><span className="tabular-nums">฿{Number(order.subtotal).toFixed(2)}</span></span>
-                      <span className="flex justify-between gap-4 text-stone-600 sm:justify-end"><span>ค่าจัดส่ง</span><span className="tabular-nums">฿{Number(order.shippingFee).toFixed(2)}</span></span>
-                      <strong className="flex justify-between gap-4 text-lg font-extrabold tabular-nums text-forest-900 sm:justify-end"><span>ยอดรวม</span><span>฿{Number(order.totalAmount).toFixed(2)}</span></strong>
+                      <span className="flex justify-between gap-4 text-stone-600 sm:justify-end">
+                        <span>ค่าสินค้า</span>
+                        <span className="tabular-nums">฿{Number(order.subtotal).toFixed(2)}</span>
+                      </span>
+                      <span className="flex justify-between gap-4 text-stone-600 sm:justify-end">
+                        <span>ค่าจัดส่ง</span>
+                        <span className="tabular-nums">฿{Number(order.shippingFee).toFixed(2)}</span>
+                      </span>
+                      <strong className="flex justify-between gap-4 text-lg font-extrabold tabular-nums text-forest-900 sm:justify-end">
+                        <span>ยอดรวม</span>
+                        <span>฿{Number(order.totalAmount).toFixed(2)}</span>
+                      </strong>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {ownsOrder && order.status === 'PENDING' && (
@@ -239,9 +258,13 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
                           ยกเลิกคำสั่งซื้อ
                         </button>
                       )}
-                      {hasBuyerRole && ownsOrder && shopReviewAction && (
-                        shopReviewStatuses.isPending ? (
-                          <span role="status" className="min-h-11 px-2 py-3 text-sm text-muted">กำลังตรวจสอบรีวิว…</span>
+                      {hasBuyerRole &&
+                        ownsOrder &&
+                        shopReviewAction &&
+                        (shopReviewStatuses.isPending ? (
+                          <span role="status" className="min-h-11 px-2 py-3 text-sm text-muted">
+                            กำลังตรวจสอบรีวิว…
+                          </span>
                         ) : shopReviewStatuses.isError ? (
                           <button
                             type="button"
@@ -252,12 +275,8 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
                             {shopReviewStatuses.isFetching ? 'กำลังตรวจสอบ…' : 'โหลดสถานะรีวิวอีกครั้ง'}
                           </button>
                         ) : (
-                          <ShopReviewOrderAction
-                            review={shopReview}
-                            onOpen={() => setOrderToReview(order)}
-                          />
-                        )
-                      )}
+                          <ShopReviewOrderAction review={shopReview} onOpen={() => setOrderToReview(order)} />
+                        ))}
                       {showingIncoming && next && (
                         <button
                           type="button"

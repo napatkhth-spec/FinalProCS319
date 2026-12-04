@@ -8,10 +8,7 @@ import {
 } from '../controllers/shop-review.controller.js';
 import { requireAccessToken, requireRoles } from '../middlewares/auth.middleware.js';
 import { validateBody } from '../middlewares/validate.middleware.js';
-import {
-  createShopReviewSchema,
-  updateShopReviewSchema,
-} from '../validators/shop-review.validator.js';
+import { createShopReviewSchema, updateShopReviewSchema } from '../validators/shop-review.validator.js';
 
 export const shopReviewRouter = Router();
 

@@ -3,10 +3,7 @@ import type { Order } from '../../types';
 export type ShopReviewAction = 'create' | 'edit' | null;
 export type ShopReviewRatingKey = 'ArrowRight' | 'ArrowUp' | 'ArrowLeft' | 'ArrowDown' | 'Home' | 'End';
 
-export function getShopReviewAction(
-  orderStatus: Order['status'],
-  hasReview: boolean,
-): ShopReviewAction {
+export function getShopReviewAction(orderStatus: Order['status'], hasReview: boolean): ShopReviewAction {
   if (orderStatus !== 'DELIVERED') return null;
   return hasReview ? 'edit' : 'create';
 }

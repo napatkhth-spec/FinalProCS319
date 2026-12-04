@@ -91,7 +91,16 @@ export function ProductsPage() {
         eyebrow="ตลาดเกษตรจากชุมชน"
         title="เลือกของดีจากสวน"
         description="ค้นหาผลผลิตและสินค้าท้องถิ่นตามหมวดหมู่หรือจังหวัดร้านค้า"
-        aside={!products.isError && !isDebouncingSearch ? <span className="rounded-full bg-forest-50 px-3.5 py-2 text-sm font-bold text-forest-900" aria-live="polite">{total.toLocaleString('th-TH')} รายการ</span> : undefined}
+        aside={
+          !products.isError && !isDebouncingSearch ? (
+            <span
+              className="rounded-full bg-forest-50 px-3.5 py-2 text-sm font-bold text-forest-900"
+              aria-live="polite"
+            >
+              {total.toLocaleString('th-TH')} รายการ
+            </span>
+          ) : undefined
+        }
       />
 
       <div className="surface p-4 sm:p-6">

@@ -40,7 +40,18 @@ export function AdminFarmerApprovalsPage() {
 
   return (
     <section className="space-y-5">
-      <PageHeader eyebrow="ตรวจสอบผู้ขาย" title="คำขอเปิดร้านค้า" description="ตรวจสอบข้อมูลร้านก่อนอนุมัติให้เริ่มลงขายสินค้า" aside={applications.isSuccess ? <span className="rounded-full bg-harvest-50 px-3 py-1.5 text-sm font-bold text-amber-900">{applications.data.length.toLocaleString('th-TH')} รายการรอตรวจสอบ</span> : undefined} />
+      <PageHeader
+        eyebrow="ตรวจสอบผู้ขาย"
+        title="คำขอเปิดร้านค้า"
+        description="ตรวจสอบข้อมูลร้านก่อนอนุมัติให้เริ่มลงขายสินค้า"
+        aside={
+          applications.isSuccess ? (
+            <span className="rounded-full bg-harvest-50 px-3 py-1.5 text-sm font-bold text-amber-900">
+              {applications.data.length.toLocaleString('th-TH')} รายการรอตรวจสอบ
+            </span>
+          ) : undefined
+        }
+      />
       {applications.isPending ? (
         <p role="status" className="mt-5">
           กำลังโหลดคำขอ…
@@ -50,7 +61,12 @@ export function AdminFarmerApprovalsPage() {
           <p role="alert" className="text-red-700">
             โหลดคำขอไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง
           </p>
-          <button type="button" disabled={applications.isFetching} onClick={() => void applications.refetch()} className="mt-2 min-h-10 rounded-md px-2 font-medium text-green-900 underline disabled:opacity-50">
+          <button
+            type="button"
+            disabled={applications.isFetching}
+            onClick={() => void applications.refetch()}
+            className="mt-2 min-h-10 rounded-md px-2 font-medium text-green-900 underline disabled:opacity-50"
+          >
             {applications.isFetching ? 'กำลังโหลด…' : 'ลองอีกครั้ง'}
           </button>
         </div>
@@ -62,7 +78,7 @@ export function AdminFarmerApprovalsPage() {
       ) : (
         <div className="mt-5 space-y-4">
           {applications.data.map((application) => (
-          <article key={application.id} className="surface p-4 sm:p-6">
+            <article key={application.id} className="surface p-4 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-semibold">{application.shopName}</h2>

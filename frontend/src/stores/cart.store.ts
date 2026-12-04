@@ -79,9 +79,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       }
       const items = existing
         ? state.items.map((item) =>
-            item.product.id === product.id
-              ? { ...item, product, quantity: item.quantity + quantity }
-              : item,
+            item.product.id === product.id ? { ...item, product, quantity: item.quantity + quantity } : item,
           )
         : [...state.items, { product, quantity }];
       persistUserCart(state.ownerUserId, items);

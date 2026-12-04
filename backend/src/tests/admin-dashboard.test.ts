@@ -9,18 +9,21 @@ const [{ prisma }, { getAdminDashboardSummary }] = await Promise.all([
 ]);
 
 const originalModels = new Map<string, PropertyDescriptor | undefined>(
-  ['user', 'farmerProfile', 'product', 'order'].map((key) => [key, Object.getOwnPropertyDescriptor(prisma, key)]),
+  ['user', 'farmerProfile', 'product', 'order'].map((key) => [
+    key,
+    Object.getOwnPropertyDescriptor(prisma, key),
+  ]),
 );
 
 Object.defineProperty(prisma, 'user', { configurable: true, value: { count: async () => 120 } });
 Object.defineProperty(prisma, 'farmerProfile', { configurable: true, value: { count: async () => 30 } });
 Object.defineProperty(prisma, 'product', {
   configurable: true,
-  value: { count: async ({ where }: any = {}) => where?.status === 'ACTIVE' ? 80 : 0 },
+  value: { count: async ({ where }: any = {}) => (where?.status === 'ACTIVE' ? 80 : 0) },
 });
 Object.defineProperty(prisma, 'order', {
   configurable: true,
-  value: { count: async ({ where }: any = {}) => where?.status === 'PENDING' ? 4 : 250 },
+  value: { count: async ({ where }: any = {}) => (where?.status === 'PENDING' ? 4 : 250) },
 });
 
 after(() => {
@@ -32,7 +35,12 @@ after(() => {
 
 test('Admin dashboard summary returns live count query results without invented values', async () => {
   let responseBody: unknown;
-  const response = { json: (body: unknown) => { responseBody = body; return response; } };
+  const response = {
+    json: (body: unknown) => {
+      responseBody = body;
+      return response;
+    },
+  };
   await getAdminDashboardSummary({} as any, response as any, (() => undefined) as any);
   assert.deepEqual(responseBody, {
     success: true,

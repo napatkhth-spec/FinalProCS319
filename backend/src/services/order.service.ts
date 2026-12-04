@@ -132,13 +132,16 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       productsByFarmer.set(product.farmerId, group);
     }
 
-    const orderItemsByFarmer = new Map<string, {
-      productId: string;
-      productName: string;
-      unitPrice: string;
-      quantity: number;
-      subtotal: string;
-    }[]>();
+    const orderItemsByFarmer = new Map<
+      string,
+      {
+        productId: string;
+        productName: string;
+        unitPrice: string;
+        quantity: number;
+        subtotal: string;
+      }[]
+    >();
     for (const product of products) {
       const quantity = requested.get(product.id)!;
       if (product.stock < quantity) throw new HttpError(409, 'One or more products do not have enough stock');

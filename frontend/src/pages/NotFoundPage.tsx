@@ -8,10 +8,14 @@ export function NotFoundPage() {
           <Sprout size={32} className="mx-auto text-[#d9e9be]" aria-hidden="true" />
           <p className="mt-4 text-xs font-bold uppercase tracking-[0.2em] text-white/60">Error 404</p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">ไม่พบหน้าที่ต้องการ</h1>
-          <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-white/70">ลิงก์นี้อาจไม่ถูกต้อง หรือหน้าที่คุณกำลังมองหาไม่มีอยู่แล้ว</p>
+          <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-white/70">
+            ลิงก์นี้อาจไม่ถูกต้อง หรือหน้าที่คุณกำลังมองหาไม่มีอยู่แล้ว
+          </p>
         </div>
         <div className="p-6">
-          <Link to="/" className="button-primary"><ArrowLeft size={17} aria-hidden="true" /> กลับหน้าหลัก</Link>
+          <Link to="/" className="button-primary">
+            <ArrowLeft size={17} aria-hidden="true" /> กลับหน้าหลัก
+          </Link>
         </div>
       </div>
     </section>
