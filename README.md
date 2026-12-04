@@ -26,7 +26,7 @@ Local Farmer Market is a marketplace that connects buyers with local farmers. Bu
 | Cart and checkout | Cart state is held in Zustand and persisted in browser `localStorage` separately for each signed-in user; it is not stored on the server. Checkout creates a separate Order for each shop in a database transaction and reserves stock.              |
 | Shipping          | The server calculates **฿10 per shop/order** and ignores a client-supplied shipping fee. Cart shows an estimate based on the number of distinct shops.                                                                                               |
 | Payments          | Cash on delivery (`COD`) is available as an order method. `ONLINE` can be recorded, but no payment gateway, webhook, or settlement is implemented; its Payment remains `PENDING`. Do not treat an order as paid without a real payment confirmation. |
-| Orders            | Buyer order history and Farmer incoming orders are separate views. Admins have global order management endpoints. Order status changes are validated by ownership and allowed transitions.                                                           |
+| Orders            | Buyer order history and Farmer incoming orders are separate views. Farmers can advance orders through `SHIPPED`; only the owning Buyer can confirm delivery. Admins have global order management endpoints. |
 | Addresses         | Buyers can create, edit, delete, and mark an address as default. Thai address fields are entered manually.                                                                                                                                           |
 | Reviews           | Product reviews are public and limited to one per Buyer/product. Shop reviews are public, require a delivered order owned by the Buyer, and are limited to one per order. Storefronts show rating summaries and reviews.                             |
 | Admin             | The dashboard displays live counts. Admins can approve farmer shops, manage categories, and inspect global orders.                                                                                                                                   |
@@ -56,6 +56,8 @@ The Vite frontend calls the Express REST API using Axios. The API is mounted at 
 Product list and detail responses include image metadata and a content URL. The separate image-content endpoint returns the binary with its MIME type. Product list APIs do not include binary or Base64 image data.
 
 Checkout groups requested products by their owning Farmer. The backend re-reads product status, approval, price, and stock; reserves stock and creates one Order and Payment per shop in a transaction. Each Order receives the server-defined ฿10 shipping fee. The optional legacy `shippingFee` request field is ignored by the calculation.
+
+After a Farmer marks an order as `SHIPPED`, the Buyer who owns it confirms receipt from My Orders. The API atomically changes the status to `DELIVERED` and records `deliveredAt`; other users, repeated confirmations, and orders in other statuses are rejected. Shop reviews remain available only for the Buyer’s own delivered orders.
 
 ## Project structure
 
@@ -187,7 +189,7 @@ Important relations and constraints:
 - Product images store optional `Bytes` (`BYTEA`) in `ProductImage.imageData`; `mimeType` and `fileSize` hold metadata. `storagePath` remains in the schema for compatibility. No Supabase Storage bucket is required.
 - Product images are limited to 5 MB per upload and must match JPEG, PNG, or WEBP file signatures.
 
-The repository currently contains these seven migrations:
+The repository currently contains these eight migrations:
 
 | Migration                                          | Purpose                                        |
 | -------------------------------------------------- | ---------------------------------------------- |
@@ -198,6 +200,7 @@ The repository currently contains these seven migrations:
 | `20261123150000_add_farmer_identity_fields`        | Encrypted and hashed farmer identity fields    |
 | `20261202120000_add_case_insensitive_email_unique` | Case-insensitive normalized email unique index |
 | `20261203120000_add_shop_review`                   | Shop review table and order relation           |
+| `20261204120000_add_order_delivered_at`             | Nullable timestamp recorded when Buyer confirms delivery |
 
 Migration and client commands (run from `backend/`):
 
@@ -284,7 +287,8 @@ All routes are prefixed with `/api`. Unless stated otherwise, protected routes r
 | GET    | `/api/orders/incoming`              | FARMER               | Orders for the current Farmer profile                                                        |
 | GET    | `/api/orders/:id`                   | Authenticated        | Read an order owned by the authenticated Buyer; Farmers and Admins use their dedicated views |
 | POST   | `/api/orders`                       | BUYER                | Create one order per shop; server calculates shipping and reserves stock                     |
-| PATCH  | `/api/orders/:id/status`            | BUYER, FARMER, ADMIN | Update an order subject to ownership and transition rules                                    |
+| PATCH  | `/api/orders/:id/status`            | BUYER, FARMER, ADMIN | Update an order subject to ownership and transition rules; cannot set `DELIVERED` directly   |
+| PATCH  | `/api/orders/:id/confirm-delivery`  | BUYER                | Confirm receipt of an owned `SHIPPED` order; records `deliveredAt`                            |
 | GET    | `/api/admin/orders/incoming`        | ADMIN                | Paginated global Admin order list                                                            |
 | GET    | `/api/admin/orders/buyer`           | ADMIN                | Paginated global Admin order list                                                            |
 | GET    | `/api/admin/dashboard/summary`      | ADMIN                | Live user, farmer, product, and order counts                                                 |

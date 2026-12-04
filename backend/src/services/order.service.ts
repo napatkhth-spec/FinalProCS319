@@ -240,6 +240,10 @@ export async function updateOrderStatus(
   id: string,
   input: UpdateOrderStatusInput,
 ) {
+  if (input.status === OrderStatus.DELIVERED) {
+    throw new HttpError(409, 'Only the buyer can confirm delivery');
+  }
+
   return prisma.$transaction(async (transaction) => {
     const order = await transaction.order.findUnique({
       where: { id },
@@ -274,7 +278,6 @@ export async function updateOrderStatus(
         [OrderStatus.PENDING]: OrderStatus.CONFIRMED,
         [OrderStatus.CONFIRMED]: OrderStatus.PROCESSING,
         [OrderStatus.PROCESSING]: OrderStatus.SHIPPED,
-        [OrderStatus.SHIPPED]: OrderStatus.DELIVERED,
       };
       if (transitions[order.status] !== input.status)
         throw new HttpError(409, 'Invalid order status transition');
@@ -292,4 +295,22 @@ export async function updateOrderStatus(
     const updatedOrder = await transaction.order.findUnique({ where: { id }, include: orderInclude });
     return updatedOrder ? toPublicOrder(updatedOrder) : null;
   });
+}
+
+export async function confirmOrderDelivery(userId: string, id: string) {
+  const deliveredAt = new Date();
+  const updated = await prisma.order.updateMany({
+    where: { id, buyerId: userId, status: OrderStatus.SHIPPED },
+    data: { status: OrderStatus.DELIVERED, deliveredAt },
+  });
+
+  if (updated.count !== 1) {
+    const order = await prisma.order.findUnique({ where: { id }, select: { buyerId: true, status: true } });
+    if (!order || order.buyerId !== userId) throw new HttpError(404, 'Order not found');
+    throw new HttpError(409, 'Only shipped orders can be confirmed as delivered');
+  }
+
+  const order = await prisma.order.findUnique({ where: { id }, include: orderInclude });
+  if (!order) throw new HttpError(404, 'Order not found');
+  return toPublicOrder(order);
 }

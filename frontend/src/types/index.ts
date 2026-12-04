@@ -148,6 +148,7 @@ export interface Order {
   id: string;
   orderNumber: string;
   status: 'PENDING' | 'CONFIRMED' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  deliveredAt?: string | null;
   subtotal: number | string;
   shippingFee: number | string;
   totalAmount: number | string;

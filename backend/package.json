@@ -7,7 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test src/tests/auth.test.ts src/tests/auth-api.test.ts src/tests/farmer-storefront.test.ts src/tests/product-query.test.ts src/tests/product-image-validation.test.ts src/tests/product-hard-delete.test.ts src/tests/shop-review.test.ts src/tests/shop-review-api.test.ts src/tests/order-isolation.test.ts src/tests/order-api.test.ts src/tests/order-checkout.test.ts src/tests/address-validation.test.ts src/tests/admin-dashboard.test.ts",
+    "test": "node --import tsx --test src/tests/auth.test.ts src/tests/auth-api.test.ts src/tests/farmer-storefront.test.ts src/tests/product-query.test.ts src/tests/product-image-validation.test.ts src/tests/product-hard-delete.test.ts src/tests/shop-review.test.ts src/tests/shop-review-api.test.ts src/tests/order-isolation.test.ts src/tests/order-api.test.ts src/tests/order-checkout.test.ts src/tests/order-delivery.test.ts src/tests/address-validation.test.ts src/tests/admin-dashboard.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "prisma:seed": "prisma db seed --config prisma7.config.ts",

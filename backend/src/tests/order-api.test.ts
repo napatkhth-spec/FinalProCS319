@@ -17,6 +17,7 @@ const buyerA = '11111111-1111-4111-8111-111111111111';
 const buyerB = '22222222-2222-4222-8222-222222222222';
 const farmerA = '33333333-3333-4333-8333-333333333333';
 const farmerB = '44444444-4444-4444-8444-444444444444';
+const farmerOnly = '99999999-9999-4999-8999-999999999999';
 const adminId = '88888888-8888-4888-8888-888888888888';
 const profileA = '55555555-5555-4555-8555-555555555555';
 const profileB = '66666666-6666-4666-8666-666666666666';
@@ -98,6 +99,17 @@ const users = new Map([
     },
   ],
   [
+    farmerOnly,
+    {
+      id: farmerOnly,
+      fullName: 'Farmer Only',
+      email: 'farmer-only@example.invalid',
+      isActive: true,
+      roles: [{ role: 'FARMER' }],
+      farmerProfile: { id: profileB, shopName: 'Store B', verificationStatus: 'APPROVED' },
+    },
+  ],
+  [
     adminId,
     {
       id: adminId,
@@ -129,6 +141,7 @@ Object.defineProperty(prisma, 'order', {
       buyerId: buyerB,
       farmer: { userId: farmerB },
     }),
+    updateMany: async () => ({ count: 0 }),
   },
 });
 Object.defineProperty(prisma, '$transaction', {
@@ -159,6 +172,12 @@ async function get(path: string, userId: string, extraHeaders: Record<string, st
   return fetch(`${baseUrl}${path}`, {
     headers: { Authorization: `Bearer ${token}`, ...extraHeaders },
   });
+}
+
+async function patch(path: string, userId?: string) {
+  const headers: Record<string, string> = {};
+  if (userId) headers.Authorization = `Bearer ${await signAccessToken(userId)}`;
+  return fetch(`${baseUrl}${path}`, { method: 'PATCH', headers });
 }
 
 test('Buyer API lists are scoped independently to each authenticated buyer', async () => {
@@ -229,6 +248,14 @@ test('Buyer cannot read another buyer order by its identifier', async () => {
     headers: { Authorization: `Bearer ${token}` },
   });
   assert.equal(response.status, 404);
+});
+
+test('Confirm delivery route requires login and the BUYER role', async () => {
+  const path = '/orders/77777777-7777-4777-8777-777777777777/confirm-delivery';
+  assert.equal((await patch(path)).status, 401);
+  assert.equal((await patch(path, farmerOnly)).status, 403);
+  assert.equal((await patch(path, adminId)).status, 403);
+  assert.equal((await patch(path, buyerA)).status, 404);
 });
 
 test('Admin cannot use normal order detail endpoint to read another users order', async () => {

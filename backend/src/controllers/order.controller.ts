@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import {
   createOrder,
+  confirmOrderDelivery,
   getOrder,
   listIncomingOrders,
   listAdminOrders,
@@ -77,4 +78,9 @@ export const updateOrderStatusHandler: RequestHandler = async (request, response
       request.body as UpdateOrderStatusInput,
     ),
   });
+};
+
+export const confirmOrderDeliveryHandler: RequestHandler = async (request, response) => {
+  const { userId } = identity(request);
+  response.json({ success: true, data: await confirmOrderDelivery(userId, orderId(request.params.id)) });
 };

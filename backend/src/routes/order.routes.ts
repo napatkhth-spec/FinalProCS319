@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   createOrderHandler,
+  confirmOrderDeliveryHandler,
   getOrderHandler,
   listAdminBuyerOrdersHandler,
   listAdminIncomingOrdersHandler,
@@ -24,6 +25,7 @@ orderRouter.get('/incoming', requireRoles('FARMER'), listIncomingOrdersHandler);
 orderRouter.get('/', requireRoles('BUYER', 'FARMER', 'ADMIN'), listOrdersHandler);
 orderRouter.get('/:id', requireRoles('BUYER', 'FARMER', 'ADMIN'), getOrderHandler);
 orderRouter.post('/', requireRoles('BUYER'), validateBody(createOrderSchema), createOrderHandler);
+orderRouter.patch('/:id/confirm-delivery', requireRoles('BUYER'), confirmOrderDeliveryHandler);
 orderRouter.patch(
   '/:id/status',
   requireRoles('BUYER', 'FARMER', 'ADMIN'),

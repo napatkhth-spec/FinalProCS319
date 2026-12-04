@@ -38,3 +38,9 @@ export async function updateOrderStatus(id: string, status: Order['status']): Pr
   if (!response.data.data) throw new Error('แก้ไขสถานะคำสั่งซื้อไม่สำเร็จ');
   return response.data.data;
 }
+
+export async function confirmOrderDelivery(id: string): Promise<Order> {
+  const response = await apiClient.patch<ApiResponse<Order>>(`/orders/${id}/confirm-delivery`);
+  if (!response.data.data) throw new Error('ยืนยันการรับสินค้าไม่สำเร็จ');
+  return response.data.data;
+}

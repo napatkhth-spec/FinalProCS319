@@ -4,7 +4,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clipboard, ClipboardList, PackageCheck } from 'lucide-react';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { StatusBadge, getStatusLabel } from '../components/StatusBadge';
-import { listIncomingOrders, listOrders, updateOrderStatus } from '../features/orders/order.service';
+import {
+  confirmOrderDelivery,
+  listIncomingOrders,
+  listOrders,
+  updateOrderStatus,
+} from '../features/orders/order.service';
 import { useAuthStore } from '../stores/auth.store';
 import { useNotificationStore } from '../stores/notification.store';
 import type { Order } from '../types';
@@ -14,12 +19,12 @@ import { listMyShopReviewStatuses } from '../features/reviews/shop-review.servic
 import type { ShopReviewStatusEntry } from '../types';
 import { getShopReviewAction } from '../features/reviews/shop-review-logic';
 import { OrderStatusTimeline } from '../components/OrderStatusTimeline';
+import { canBuyerConfirmDelivery } from '../features/orders/delivery-logic';
 
 const farmerNextStatus: Partial<Record<Order['status'], Order['status']>> = {
   PENDING: 'CONFIRMED',
   CONFIRMED: 'PROCESSING',
   PROCESSING: 'SHIPPED',
-  SHIPPED: 'DELIVERED',
 };
 
 function formatDate(date: string) {
@@ -33,6 +38,10 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
   const user = useAuthStore((state) => state.user);
   const queryClient = useQueryClient();
   const [orderToCancel, setOrderToCancel] = useState<Pick<Order, 'id' | 'orderNumber'> | null>(null);
+  const [orderToConfirmDelivery, setOrderToConfirmDelivery] = useState<Pick<
+    Order,
+    'id' | 'orderNumber'
+  > | null>(null);
   const [orderToReview, setOrderToReview] = useState<Order | null>(null);
   const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
   const hasBuyerRole = user?.roles.includes('BUYER') ?? false;
@@ -72,6 +81,25 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
       useNotificationStore
         .getState()
         .notify('error', 'อัปเดตคำสั่งซื้อไม่สำเร็จ', 'ไม่สามารถเปลี่ยนสถานะคำสั่งซื้อได้ กรุณาลองอีกครั้ง');
+    },
+  });
+  const deliveryMutation = useMutation({
+    mutationFn: (id: string) => confirmOrderDelivery(id),
+    onSuccess: async (updatedOrder) => {
+      setOrderToConfirmDelivery(null);
+      queryClient.setQueryData<Order[]>(['orders', 'buyer', user?.id], (current) =>
+        current?.map((order) => (order.id === updatedOrder.id ? updatedOrder : order)),
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['orders', 'buyer', user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['shop-review-order-status', user?.id] }),
+      ]);
+      useNotificationStore.getState().notify('success', 'ยืนยันรับสินค้าแล้ว', 'คุณสามารถรีวิวร้านค้าจากคำสั่งซื้อนี้ได้');
+    },
+    onError: () => {
+      useNotificationStore
+        .getState()
+        .notify('error', 'ยืนยันรับสินค้าไม่สำเร็จ', 'ไม่สามารถยืนยันการรับสินค้าได้ กรุณาตรวจสอบสถานะแล้วลองอีกครั้ง');
     },
   });
 
@@ -248,6 +276,18 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
                       </strong>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {canBuyerConfirmDelivery(order.status, ownsOrder, hasBuyerRole) && (
+                        <button
+                          type="button"
+                          disabled={deliveryMutation.isPending}
+                          onClick={() =>
+                            setOrderToConfirmDelivery({ id: order.id, orderNumber: order.orderNumber })
+                          }
+                          className="button-primary min-h-11 text-sm disabled:opacity-60"
+                        >
+                          ยืนยันได้รับสินค้า
+                        </button>
+                      )}
                       {ownsOrder && order.status === 'PENDING' && (
                         <button
                           type="button"
@@ -307,6 +347,18 @@ export function OrdersPage({ mode = 'purchases' }: { mode?: 'purchases' | 'incom
           isPending={updateMutation.isPending}
           onCancel={() => setOrderToCancel(null)}
           onConfirm={() => updateMutation.mutate({ id: orderToCancel.id, status: 'CANCELLED' })}
+        />
+      )}
+      {orderToConfirmDelivery && (
+        <ConfirmationModal
+          title="ยืนยันการรับสินค้า"
+          description={`ยืนยันว่าคุณได้รับสินค้าจากคำสั่งซื้อ ${orderToConfirmDelivery.orderNumber} แล้วใช่หรือไม่? การยืนยันนี้จะเปิดสิทธิ์ให้รีวิวร้านค้าได้`}
+          confirmLabel="ยืนยันได้รับสินค้า"
+          pendingLabel="กำลังยืนยัน…"
+          isPending={deliveryMutation.isPending}
+          onCancel={() => setOrderToConfirmDelivery(null)}
+          onConfirm={() => deliveryMutation.mutate(orderToConfirmDelivery.id)}
+          intent="primary"
         />
       )}
       {orderToReview && (
