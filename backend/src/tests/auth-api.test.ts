@@ -311,6 +311,7 @@ test('register creates only a database user and BUYER role; client roles are rej
     body: { email: ' Demo-Buyer@Marketplace.invalid ', password, fullName: 'Demo Buyer' },
   });
   assert.equal(response.status, 202);
+  assert.equal(((await response.json()) as any).message, 'ขอให้มีความสุขกับการเลือกซื้อสินค้า');
   assert.equal(response.headers.get('set-cookie'), null);
   const user = [...users.values()][0];
   assert.equal(user.email, 'demo-buyer@marketplace.invalid');

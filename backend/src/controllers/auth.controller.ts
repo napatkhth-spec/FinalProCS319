@@ -7,7 +7,7 @@ export const registerAccount: RequestHandler = async (request, response) => {
   await register(request.body as RegisterInput);
   response.status(202).json({
     success: true,
-    message: 'ได้รับคำขอแล้ว หากเป็นบัญชีใหม่ให้ลองเข้าสู่ระบบด้วยข้อมูลที่ส่งมา หากมีบัญชีอยู่แล้วให้ใช้ข้อมูลบัญชีเดิม',
+    message: 'ขอให้มีความสุขกับการเลือกซื้อสินค้า',
   });
 };
 
@@ -16,7 +16,7 @@ export const loginAccount: RequestHandler = async (request, response) => {
   response.json({ success: true, data: result });
 };
 
-// Access tokens are stateless in the demo flow. Logout clears the client token;
+// Access tokens are stateless. Logout clears the client token;
 // this endpoint intentionally does not revoke tokens or access auth_sessions.
 export const logoutAccount: RequestHandler = (_request, response) => {
   response.json({ success: true });
@@ -30,6 +30,6 @@ export const getCurrentUser: RequestHandler = (request, response) => {
 export const unsupportedLegacyAuthOperation: RequestHandler = (_request, response) => {
   response.status(410).json({
     success: false,
-    message: 'This session operation is not available in the demo authentication flow.',
+    message: 'ระบบยังไม่รองรับการดำเนินการเซสชันดังกล่าว',
   });
 };

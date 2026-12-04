@@ -167,8 +167,8 @@ export async function createOrder(userId: string, input: CreateOrderInput) {
       });
     }
 
-    // Demo shipping is set by the server per shop; ignore any client-supplied fee.
-    const shippingCentsPerShop = 4_000;
+    // Shipping is set by the server per shop; ignore any client-supplied fee.
+    const shippingCentsPerShop = 1_000;
     const createdOrders = [];
     for (const [farmerId, farmerProducts] of productsByFarmer) {
       const subtotalCents = farmerProducts.reduce((total, product) => {

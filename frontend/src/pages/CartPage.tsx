@@ -7,6 +7,7 @@ import { ConfirmationModal } from '../components/ConfirmationModal';
 import { StatusBadge } from '../components/StatusBadge';
 import { listAddresses } from '../features/addresses/address.service';
 import { createOrder } from '../features/orders/order.service';
+import { calculateShippingTotal, SHIPPING_FEE_PER_SHOP } from '../features/orders/shipping';
 import { productImageUrl } from '../features/products/product.service';
 import { formatBaht } from '../features/cart/quantity';
 import { useCartStore } from '../stores/cart.store';
@@ -15,8 +16,6 @@ import type { Product } from '../types';
 import { PageHeader } from '../components/PageHeader';
 import { FieldError } from '../components/FieldError';
 import { useAuthStore } from '../stores/auth.store';
-
-const DEMO_SHIPPING_PER_SHOP = 40;
 
 export function CartPage() {
   const navigate = useNavigate();
@@ -86,7 +85,7 @@ export function CartPage() {
       return groups;
     }, new Map<string, { shopName: string; items: typeof items }>()),
   );
-  const shippingTotal = shopGroups.length * DEMO_SHIPPING_PER_SHOP;
+  const shippingTotal = calculateShippingTotal(shopGroups.length);
 
   function confirmRemoveProduct() {
     if (!productToRemove) return;
@@ -253,7 +252,7 @@ export function CartPage() {
               <span className="tabular-nums">{formatBaht(total)}</span>
             </div>
             <div className="mt-2 flex items-center justify-between gap-3 text-sm text-stone-600">
-              <span>ค่าจัดส่งเดโม ({shopGroups.length} ร้าน × ฿{DEMO_SHIPPING_PER_SHOP})</span>
+              <span>ค่าจัดส่ง ({shopGroups.length} ร้าน × ฿{SHIPPING_FEE_PER_SHOP})</span>
               <span className="tabular-nums">{formatBaht(shippingTotal)}</span>
             </div>
             <div className="mt-4 border-t border-stone-200 pt-4">
@@ -261,7 +260,7 @@ export function CartPage() {
                 <span className="font-semibold text-stone-900">ยอดรวมโดยประมาณ</span>
                 <strong className="text-xl tabular-nums text-green-900">{formatBaht(total + shippingTotal)}</strong>
               </div>
-              <p className="mt-1 text-xs leading-5 text-stone-500">ค่าจัดส่งเดโมกำหนดโดยระบบ ฿40 ต่อร้าน และคิดแยกในแต่ละคำสั่งซื้อ</p>
+              <p className="mt-1 text-xs leading-5 text-stone-500">ระบบคิดค่าจัดส่ง 10 บาทต่อร้าน และแยกยอดตามแต่ละคำสั่งซื้อ</p>
             </div>
 
             <div className="mt-6 space-y-5 border-t border-stone-100 pt-5">
@@ -325,9 +324,9 @@ export function CartPage() {
                     className="field-control mt-1 text-sm"
                   >
                     <option value="COD">เก็บเงินปลายทาง</option>
-                    <option value="ONLINE">ชำระเงินออนไลน์</option>
+                    <option value="ONLINE">ชำระเงินออนไลน์ (ยังไม่รองรับ)</option>
                   </select>
-                  {paymentMethod === 'ONLINE' && <p className="mt-1 text-xs leading-5 text-amber-800">โหมดสาธิต: ยังไม่มีเกตเวย์ชำระเงินออนไลน์ การชำระเงินจะคงสถานะรอดำเนินการ</p>}
+                  {paymentMethod === 'ONLINE' && <p className="mt-1 text-xs leading-5 text-amber-800">ขณะนี้ยังไม่รองรับการชำระเงินออนไลน์ กรุณาเลือกเก็บเงินปลายทาง</p>}
                 </label>
               </div>
             </div>

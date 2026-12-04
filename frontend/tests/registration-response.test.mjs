@@ -4,10 +4,14 @@ import {
   duplicateEmailMessage,
   getRegistrationErrorMessage,
   getRegistrationSuccessMessage,
+  registrationSuccessMessage,
+  registrationSuccessTitle,
 } from '../src/features/auth/registration-response.ts';
 
-test('registration success response returns the server message', () => {
-  assert.equal(getRegistrationSuccessMessage({ success: true, message: 'ได้รับคำขอแล้ว' }), 'ได้รับคำขอแล้ว');
+test('registration success uses the requested Thai welcome copy', () => {
+  assert.equal(registrationSuccessTitle, 'ยินดีต้อนรับสู่ Local Farmer Market');
+  assert.equal(registrationSuccessMessage, 'ขอให้มีความสุขกับการเลือกซื้อสินค้า');
+  assert.equal(getRegistrationSuccessMessage({ success: true, message: registrationSuccessMessage }), registrationSuccessMessage);
 });
 
 test('registration failure response cannot be interpreted as success', () => {

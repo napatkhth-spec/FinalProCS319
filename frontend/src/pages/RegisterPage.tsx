@@ -2,7 +2,11 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { CheckCircle2, Sprout, UserRoundPlus } from 'lucide-react';
 import { registerWithEmail } from '../features/auth/auth.service';
-import { getRegistrationErrorMessage } from '../features/auth/registration-response';
+import {
+  getRegistrationErrorMessage,
+  registrationSuccessMessage,
+  registrationSuccessTitle,
+} from '../features/auth/registration-response';
 import { Modal } from '../components/Modal';
 import { useNotificationStore } from '../stores/notification.store';
 import { useInlineValidation } from '../hooks/useInlineValidation';
@@ -12,7 +16,7 @@ export function RegisterPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [successMessage, setSuccessMessage] = useState('ระบบได้รับคำขอสมัครสมาชิกแล้ว');
+  const [successMessage, setSuccessMessage] = useState(registrationSuccessMessage);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -91,7 +95,7 @@ export function RegisterPage() {
       </div>
       </div>
       {isSubmitted && showSuccessModal && (
-        <Modal title="สมัครสมาชิกสำเร็จ!" onClose={() => setShowSuccessModal(false)}>
+        <Modal title={registrationSuccessTitle} onClose={() => setShowSuccessModal(false)}>
           <div className="mt-5 text-center">
             <CheckCircle2 size={58} className="mx-auto text-forest-600" aria-hidden="true" />
             <p className="mt-4 leading-6 text-stone-700">{successMessage}</p>
